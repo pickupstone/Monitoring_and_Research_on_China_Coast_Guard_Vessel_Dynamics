@@ -2371,5 +2371,98 @@ const wrap=()=>{const orig=window.__shipLbl;if(!orig||orig.__ops)return;const f=
 const wv=setInterval(()=>{if(window.__shipLbl){clearInterval(wv);wrap();if(window.__mapRedraw)window.__mapRedraw()}},400);
 })();
 
+window.__IA3=true;
+/* ---------- 資訊架構：態勢／檔案／趨勢三大區、全站搜尋、船艦檔案與海域檔案 ---------- */
+(function(){
+const st=document.createElement('style');st.textContent=`
+#gsearch{position:relative;align-self:center;margin-left:auto;flex:none}
+#gsearch input{width:min(260px,40vw);padding:5px 9px;font-size:13px;border:1px solid var(--rule);border-radius:5px;background:var(--surface);color:var(--ink)}
+#gsearch ul{position:absolute;right:0;top:calc(100% + 4px);z-index:3000;list-style:none;margin:0;padding:4px 0;min-width:280px;max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--rule);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#gsearch li a{display:flex;gap:8px;align-items:baseline;padding:5px 12px;color:var(--ink);text-decoration:none;font-size:13.5px}
+#gsearch li a:hover,#gsearch li a.on{background:var(--accent-soft)}#gsearch li .k{font-size:11px;color:var(--muted);flex:none;width:3.2em}
+#gsearch li .sub{color:var(--muted);font-size:12px}
+#tabs #theme-btn{margin-left:8px!important}
+@media (max-width:760px){nav.tabs #tabs{flex-wrap:wrap}#gsearch{order:10;flex:1 1 100%;margin:4px 0 6px}#gsearch input{width:100%}#tabs #theme-btn{order:9;margin-left:auto!important}}
+.dos-toc{position:sticky;top:var(--navh,96px);z-index:20;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:0 0 14px;padding:7px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);font-size:12.5px}
+.dos-toc b{margin-right:4px}.dos-toc a{color:var(--accent);text-decoration:none;padding:1px 6px;border-radius:3px}.dos-toc a:hover{background:var(--accent-soft)}
+.dos-toc .btn{margin-left:auto;font-size:12px;padding:3px 9px}
+.dos-news{list-style:none;margin:0;padding:0}.dos-news li{padding:6px 0;border-top:1px solid var(--rule);font-size:13.5px}.dos-news li:first-child{border-top:0}
+.dos-news .d{font-family:var(--f-mono);font-size:12px;color:var(--muted);margin-right:6px}
+.area-cards{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}`;document.head.append(st);
+const NAVH=()=>{const n=document.querySelector('nav.tabs');if(n)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px')};
+/* ===== 1. three areas (public site) ===== */
+if(window.__IA3){
+  for(const k of Object.keys(GROUPS))delete GROUPS[k];
+  GROUPS.sit=[['summary','目前態勢'],['map','圖台'],['live','動態與告警'],['anomaly','異常監測'],['news','每日新聞']];
+  GROUPS.files=[['ccg','海警船檔案'],['areas','海域檔案'],['rv','科研船'],['tw','台灣漁船'],['mmsi','MMSI 切換']];
+  GROUPS.trend=[['pred','出港預測'],['groups','群組去向'],['ports','母港與季節'],['formation','編隊分析'],['reports','智庫報告'],['org','組織'],['kg','知識圖譜'],['method','方法與資料來源']];
+  if(document.getElementById('v-model'))GROUPS.trend.splice(GROUPS.trend.length-1,0,['model','模型狀態']);
+  const tabs=document.getElementById('tabs');if(tabs){tabs.querySelectorAll(':scope > a').forEach(a=>a.remove());
+    const A=[['summary','sit','態勢','現在發生什麼'],['ccg','files','檔案','船艦與海域'],['pred','trend','趨勢與研究','長期分析與方法']];
+    A.slice().reverse().forEach(([h,g,l,sub])=>{const a=document.createElement('a');a.href='#'+h;a.dataset.g=g;a.innerHTML=`${l}<span class="tsub">${sub}</span>`;tabs.prepend(a)})}
+  if(typeof route==='function')route()}
+/* ===== 2. global search ===== */
+const IDX=[];
+(typeof ships!=='undefined'?ships:[]).forEach(s=>IDX.push({k:'海警',t:`${s.hull} ${s.cname||''}`,sub:s.ju||s.fenju||'',q:[s.hull,s.cname,...(s.mmsi||[]),...(s.names||[])].filter(Boolean).join(' ').toLowerCase(),h:'#ship-'+s.hull}));
+(DATA.areas||[]).forEach((a,i)=>IDX.push({k:'海域',t:a.name,sub:a.desc||'',q:(a.name+' '+(a.desc||'')).toLowerCase(),h:'#area-'+i}));
+(DATA.rv||[]).forEach((r,i)=>{const n=r.name||r.n||r.shipname;if(n)IDX.push({k:'科研',t:n,sub:'',q:String(n).toLowerCase(),h:'#rvs-'+i})});
+function mountSearch(){const tabs=document.getElementById('tabs');if(!tabs||document.getElementById('gsearch'))return;
+  const w=document.createElement('div');w.id='gsearch';w.innerHTML='<input type="search" placeholder="搜尋舷號、艦名、MMSI、海域…" aria-label="全站搜尋"><ul hidden></ul>';
+  const tb=document.getElementById('theme-btn');if(tb)tb.before(w);else tabs.append(w);
+  const inp=w.querySelector('input'),ul=w.querySelector('ul');let sel=0,res=[];
+  const show=()=>{const q=inp.value.trim().toLowerCase();if(!q){ul.hidden=true;return}
+    res=IDX.filter(x=>x.q.includes(q)).sort((a,b)=>(a.q.startsWith(q)?0:1)-(b.q.startsWith(q)?0:1)).slice(0,12);sel=0;
+    ul.innerHTML=res.length?res.map((x,i)=>`<li><a href="${x.h}"${i===0?' class="on"':''}><span class="k">${x.k}</span><span>${esc(x.t)}<br><span class="sub">${esc(x.sub)}</span></span></a></li>`).join(''):'<li><a><span class="sub">找不到符合的船艦或海域</span></a></li>';ul.hidden=false};
+  inp.addEventListener('input',show);inp.addEventListener('focus',show);
+  inp.addEventListener('keydown',e=>{if(ul.hidden)return;const as=[...ul.querySelectorAll('a[href]')];
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+as.length)%Math.max(1,as.length);as.forEach((a,i)=>a.classList.toggle('on',i===sel))}
+    if(e.key==='Enter'&&as[sel]){location.hash=as[sel].getAttribute('href');ul.hidden=true;inp.blur()}if(e.key==='Escape'){ul.hidden=true;inp.blur()}});
+  document.addEventListener('click',e=>{if(!w.contains(e.target))ul.hidden=true;else if(e.target.closest('a[href]')){ul.hidden=true;inp.value=''}})}
+setTimeout(mountSearch,0);
+/* helpers */
+const newsAll=()=>(typeof DBNEWS!=='undefined'&&DBNEWS||[]).flatMap(d=>(d.items||[]).map(x=>Object.assign({date:d.date},x)));
+function goMap(fn){location.hash='#map';const t=setInterval(()=>{if(MP.map){clearInterval(t);setTimeout(()=>fn(MP.map),300)}},200)}
+/* ===== 3. ship dossier ===== */
+function shipDossier(h){const V=document.getElementById('v-ship');if(!V||!byHull[h])return;NAVH();
+  const secs=[...V.querySelectorAll('h2,h3')].filter(x=>x.offsetParent!==null&&x.textContent.trim()&&!x.closest('.dos-toc'));
+  secs.forEach((x,i)=>{if(!x.id)x.id='dsec-'+i});
+  let toc=V.querySelector('.dos-toc');if(toc)toc.remove();toc=document.createElement('nav');toc.className='dos-toc';toc.setAttribute('aria-label','本頁目錄');
+  const s=byHull[h];
+  toc.innerHTML=`<b>${esc(h)} ${esc(s.cname||'')}</b>`+secs.filter(x=>x.tagName==='H2'||secs.length<14).slice(0,12).map(x=>`<a href="#ship-${esc(h)}" data-to="${x.id}">${esc(x.textContent.trim().replace(/\s+/g,' ').slice(0,10))}</a>`).join('')+'<a href="#ship-'+esc(h)+'" data-to="dos-news">相關新聞</a><button type="button" class="btn">在圖台查看</button>';
+  V.prepend(toc);
+  toc.addEventListener('click',e=>{const a=e.target.closest('a[data-to]');if(a){e.preventDefault();const t=document.getElementById(a.dataset.to);if(t)window.scrollTo({top:t.getBoundingClientRect().top+scrollY-(toc.offsetHeight+(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--navh'))||96)+10),behavior:'smooth'})}});
+  toc.querySelector('.btn').onclick=()=>goMap(()=>{try{selectShip(h,true)}catch(x){}});
+  let nw=document.getElementById('dos-news');if(nw)nw.closest('section').remove();
+  const N=newsAll().filter(x=>(x.hulls||[]).includes(h)||(x.title||'').includes(h)||(s.cname&&((x.title||'')+(x.summary||'')).includes(s.cname)));
+  const sec=document.createElement('section');sec.innerHTML=`<div class="sec-head"><div class="eyebrow">News · 相關新聞</div><h2 id="dos-news">相關新聞</h2></div>`+
+    (N.length?`<ul class="dos-news">${N.slice(0,15).map(x=>`<li><span class="d">${esc(x.date)}</span>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||'')}</a>`:esc(x.title||'')}<div class="src">${esc(x.summary||'')}</div></li>`).join('')}</ul>`:'<p class="empty">近 60 天的每日新聞中沒有提到這艘船。</p>');
+  V.append(sec)}
+/* ===== 4. area dossier ===== */
+function areaIdx(){const b=[...document.querySelectorAll('#area-btns button')];return Math.max(0,b.findIndex(x=>x.getAttribute('aria-pressed')==='true'))}
+function areaExtra(){const V=document.getElementById('v-areas');if(!V||!DATA.areas)return;const i=areaIdx();const a=DATA.areas[i];if(!a)return;
+  let box=document.getElementById('area-extra');if(!box){const w=document.createElement('section');w.style.cssText='position:relative;z-index:2';w.innerHTML='<div class="sec-head"><div class="eyebrow">Now · 海域即時動態</div><h2 id="area-extra-h"></h2></div>';box=document.createElement('div');box.id='area-extra';w.append(box);const first=V.querySelector('section');first.after(w)}
+  const hh=document.getElementById('area-extra-h');if(hh)hh.textContent=a.name+'：現在與近期';
+  const P=(typeof DBLIVE!=='undefined'&&DBLIVE&&DBLIVE.positions)||{};
+  const now=Object.entries(P).filter(([hh,p])=>(p.areas||[]).includes(a.name)||(p.areas||[]).some(x=>String(x).startsWith(a.name))).map(([hh,p])=>({h:hh,p}));
+  const recs=((DATA.reports||{}).records||[]).filter(r=>r.area===a.name||String(r.area||'').includes(a.name)).sort((x,y)=>String(y.date).localeCompare(String(x.date)));
+  const N=newsAll().filter(x=>(x.tags||[]).includes(a.name)||((x.title||'')+(x.summary||'')).includes(a.name));
+  box.innerHTML=`<div class="grid2"><div class="panel"><div class="chart-title">現在在${esc(a.name)}的海警船（最新 AIS）</div>
+      ${now.length?`<div class="tablebox"><table><thead><tr><th>舷號</th><th>艦名</th><th>狀態</th><th>最後時間（台北）</th></tr></thead><tbody>${now.map(({h:hh,p})=>`<tr><td>${shipLink(hh)}</td><td>${esc((byHull[hh]||{}).cname||'')}</td><td>${esc(p.state==='出航'?'出海中':p.state||'')}</td><td class="mono">${esc(typeof tpz==='function'?tpz(p.t):p.t)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">最新 AIS 中沒有海警船在這個海域。</p>'}
+      <button type="button" class="btn" id="area-mapbtn" style="margin-top:8px">在圖台查看這個海域</button></div>
+    <div class="panel"><div class="chart-title">近期公開報告與事件（${recs.length} 筆）</div>
+      ${recs.length?`<ul class="dos-news">${recs.slice(0,10).map(r=>`<li><span class="d">${esc(r.date)}</span>${(r.hulls||[]).map(x=>shipLink(x)).join('、')}　${esc(r.activity||r.formation||'')}<div class="src">${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.source_org||r.source_title||'來源')}</a>`:esc(r.source_org||'')}</div></li>`).join('')}</ul>`:'<p class="empty">沒有公開報告紀錄。</p>'}</div></div>
+    <div class="panel" style="margin-top:12px"><div class="chart-title">每日新聞提到${esc(a.name)}（近 60 天，${N.length} 則）</div>
+      ${N.length?`<ul class="dos-news">${N.slice(0,10).map(x=>`<li><span class="d">${esc(x.date)}</span>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||'')}</a>`:esc(x.title||'')}</li>`).join('')}</ul>`:'<p class="empty">近 60 天的每日新聞沒有提到這個海域。</p>'}</div>`;
+  const pts=(DATA.points||[]).filter(p=>(p[8]||[]).includes(i));
+  box.querySelector('#area-mapbtn').onclick=()=>{if(!pts.length){goMap(()=>{});return}const la=pts.reduce((s,p)=>s+p[0],0)/pts.length,lo=pts.reduce((s,p)=>s+p[1],0)/pts.length;goMap(m=>m.setView([la,lo],8))}}
+function hookAreas(){const b=document.getElementById('area-btns');if(!b||b.__dos)return;b.__dos=true;b.addEventListener('click',()=>setTimeout(areaExtra,0));areaExtra()}
+/* ===== routing for #area-<i> and dossier additions ===== */
+function onRoute(){const h=location.hash.slice(1);
+  if(/^area-\d+$/.test(h)){const i=+h.slice(5);location.replace('#areas');setTimeout(()=>{const b=document.querySelectorAll('#area-btns button')[i];if(b)b.click();hookAreas();areaExtra()},50);return}
+  if(h==='areas'){hookAreas();setTimeout(areaExtra,0)}
+  if(h.startsWith('ship-'))setTimeout(()=>shipDossier(h.slice(5)),60)}
+addEventListener('hashchange',onRoute);setTimeout(onRoute,0);
+})();
+
 </script>
 </body></html>
