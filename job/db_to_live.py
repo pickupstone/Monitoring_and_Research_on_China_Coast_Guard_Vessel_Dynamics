@@ -29,7 +29,7 @@ def main(repo, ex):
     if os.path.exists(lf):
         L = json.load(open(lf))
         if L.get('positions'):
-            json.dump(pick(L, ('updated', 'data_end', 'source', 'positions')), open(os.path.join(live, 'latest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+            json.dump(pick(L, ('updated', 'data_end', 'source', 'positions', 'sar')), open(os.path.join(live, 'latest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
             done.append(f"latest.json {len(L['positions'])} positions, data_end {L.get('data_end')}")
     A = []
     for f in glob.glob(os.path.join(ex, 'alerts', '*.json')):

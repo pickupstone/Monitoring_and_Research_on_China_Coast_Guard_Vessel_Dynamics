@@ -2504,6 +2504,7 @@ function areaExtra(){const V=document.getElementById('v-areas');if(!V||!DATA.are
     <div class="panel" style="margin-top:12px"><div class="chart-title">每日新聞提到${esc(a.name)}（近 60 天，${N.length} 則）</div>
       ${N.length?`<ul class="dos-news">${N.slice(0,10).map(x=>`<li><span class="d">${esc(x.date)}</span>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||'')}</a>`:esc(x.title||'')}</li>`).join('')}</ul>`:'<p class="empty">近 60 天的每日新聞沒有提到這個海域。</p>'}</div>`;
   const pts=(DATA.points||[]).filter(p=>(p[8]||[]).includes(i));
+  if(window.__areaExtraHook)try{window.__areaExtraHook(a,i,box)}catch(e){console.warn(e)}
   box.querySelector('#area-mapbtn').onclick=()=>{if(!pts.length){goMap(()=>{});return}const la=pts.reduce((s,p)=>s+p[0],0)/pts.length,lo=pts.reduce((s,p)=>s+p[1],0)/pts.length;goMap(m=>m.setView([la,lo],8))}}
 function hookAreas(){const b=document.getElementById('area-btns');if(!b||b.__dos)return;b.__dos=true;b.addEventListener('click',()=>setTimeout(areaExtra,0));areaExtra()}
 /* ===== routing for #area-<i> and dossier additions ===== */
@@ -2512,6 +2513,52 @@ function onRoute(){const h=location.hash.slice(1);
   if(h==='areas'){hookAreas();setTimeout(areaExtra,0)}
   if(h.startsWith('ship-'))setTimeout(()=>shipDossier(h.slice(5)),60)}
 addEventListener('hashchange',onRoute);setTimeout(onRoute,0);
+})();
+
+/* ---------- 外部資料：GFW 雷達衛星偵測（圖層）、日本海保釣魚台每日統計（海域檔案對照） ---------- */
+(function(){
+if(!window.__IA3)return;
+const J=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+let SAR=null,JCG=null;const sarP=J('live/sar.json').then(j=>SAR=j),jcgP=J('live/jcg_senkaku.json').then(j=>JCG=j);
+const sar=()=>{const L=(typeof DBLIVE!=='undefined'&&DBLIVE&&DBLIVE.sar)||null;return L&&(!SAR||String(L.range[1])>=String(SAR.range[1]))?L:SAR};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+/* ===== map layer ===== */
+function mount(){const lay=document.getElementById('mp-layers');if(!MP.map||!lay||document.getElementById('mp-sarchk'))return false;
+  const LY=L.layerGroup();let on=false;try{on=localStorage.getItem('ccg_sar')==='1'}catch(e){}
+  const l=document.createElement('label');l.className='count';l.style.cssText='display:flex;gap:6px;align-items:center';
+  l.innerHTML='<input type="checkbox" id="mp-sarchk"'+(on?' checked':'')+'>雷達衛星：未對上 AIS 的船';lay.append(l);
+  const note=document.createElement('div');note.className='src';note.id='mp-sarnote';note.style.cssText='font-size:11.5px;margin:-2px 0 4px 22px';lay.append(note);
+  function draw(){LY.clearLayers();const S=sar();if(!on||!S){note.textContent=on?'雷達資料尚未產生':'';MP.map.removeLayer(LY);return}
+    const mx=Math.max(1,...S.cells.map(c=>c[2]));const col=css('--s4')&&'#b46cff';
+    S.cells.forEach(([la,lo,dk,lit])=>{if(!dk)return;const h=S.res/2;
+      L.rectangle([[la-h,lo-h],[la+h,lo+h]],{weight:0,fillColor:col,fillOpacity:.12+.6*Math.sqrt(dk/mx),interactive:true})
+        .bindTooltip(`雷達衛星偵測（${esc(S.range[0])} 至 ${esc(S.range[1])}）<br><b>${dk}</b> 次未對上任何 AIS（可能關閉 AIS 或未裝 AIS）<br>${lit} 次有對上 AIS`).addTo(LY)});
+    LY.addTo(MP.map);note.textContent=`近 3 個月 Sentinel-1 雷達偵測，格越亮代表越多「看得到船、但沒有 AIS」的次數；無法辨識是否為海警船。`}
+  l.querySelector('input').addEventListener('change',e=>{e.stopPropagation();on=e.target.checked;try{localStorage.setItem('ccg_sar',on?'1':'0')}catch(x){}draw()});
+  l.addEventListener('input',e=>e.stopPropagation());
+  sarP.then(draw);return true}
+const iv=setInterval(()=>{if(mount()!==false)clearInterval(iv)},500);
+/* ===== area dossier: external comparisons ===== */
+function months(a,b){const out=[];let [y,m]=a.split('-').map(Number);const [Y,M]=b.split('-').map(Number);while(y<Y||(y===Y&&m<=M)){out.push(`${y}-${String(m).padStart(2,'0')}`);m++;if(m>12){m=1;y++}}return out}
+window.__areaExtraHook=function(a,i,box){Promise.all([sarP,jcgP]).then(()=>{if(!box.isConnected)return;let x=box.querySelector('.ext-cmp');if(x)x.remove();
+  x=document.createElement('div');x.className='ext-cmp';let h='';
+  const S=sar();const SA=S?S.areas.filter(r=>r[0]===a.name):[];
+  if(S)h+=`<div class="panel" style="margin-top:12px"><div class="chart-title">雷達衛星偵測：${esc(a.name)}（Sentinel-1，近 3 個月）</div>
+    <div class="chart-sub">衛星雷達看得到的船，有多少沒有對上任何 AIS。「未對上 AIS」可能是關閉 AIS、沒有 AIS 的船，或各國公務船；無法辨識是否為海警船，只能看趨勢。</div>
+    ${SA.length?`<div class="tablebox"><table><thead><tr><th>月份</th><th class="r">未對上 AIS</th><th class="r">有 AIS</th><th class="r">未對上比例</th></tr></thead><tbody>${SA.map(r=>`<tr><td class="mono">${esc(r[1])}</td><td class="r num">${r[2]}</td><td class="r num">${r[3]}</td><td class="r num">${r[2]+r[3]?Math.round(r[2]/(r[2]+r[3])*100)+'%':'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">近 3 個月雷達衛星在這個海域沒有偵測紀錄（衛星不一定每次都拍到這裡）。</p>'}</div>`;
+  if(a.name==='釣魚台'&&JCG&&JCG.days){const D=JCG.days;const pts=(DATA.points||[]).filter(p=>(p[8]||[]).includes(i));
+    const ais={};pts.forEach(p=>{const d=new Date(Date.parse(String(p[4]).slice(0,16)+':00Z')+9*3.6e6).toISOString().slice(0,10);(ais[d.slice(0,7)]=ais[d.slice(0,7)]||new Set()).add(d)});
+    const jc={},jt={};D.forEach(([d,c,t])=>{const m=d.slice(0,7);if(c>0)jc[m]=(jc[m]||0)+1;if(t>0)jt[m]=(jt[m]||0)+1});
+    const end=(DATA.local&&DATA.local.end)||'2026-11-05';const M=months('2023-01',D[D.length-1][0].slice(0,7));
+    const mx=Math.max(1,...M.map(m=>Math.max(jc[m]||0,ais[m]?ais[m].size:0)));
+    const tc=M.reduce((s,m)=>s+(jc[m]||0),0),ta=M.filter(m=>m<=end.slice(0,7)).reduce((s,m)=>s+(ais[m]?ais[m].size:0),0),tcA=M.filter(m=>m<=end.slice(0,7)).reduce((s,m)=>s+(jc[m]||0),0);
+    h+=`<div class="panel" style="margin-top:12px"><div class="chart-title">官方對照：日本海上保安廳 vs. 本站 AIS（每月有海警船的天數）</div>
+      <div class="chart-sub">海保公布海警船在釣魚台鄰接區的天數（藍）與本站 AIS 看到的天數（橘）；紅點＝當月有船進入領海的天數。AIS 天數÷海保天數＝AIS 能看到的比例：${tcA?Math.round(ta/tcA*100):'—'}%（${M[0]} 至 ${end.slice(0,7)}）。</div>
+      <div style="display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:10px;overflow-x:auto">${M.map(m=>{const c=jc[m]||0,s=ais[m]?ais[m].size:0,t=jt[m]||0;return `<div title="${m}：海保 ${c} 天、AIS ${s} 天、進入領海 ${t} 天" style="flex:1 0 12px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
+        ${t?`<span style="width:6px;height:6px;border-radius:50%;background:var(--crit);margin-bottom:2px"></span>`:''}<div style="display:flex;align-items:flex-end;gap:1px;width:100%;justify-content:center"><span style="width:45%;height:${c/mx*120}px;background:var(--s1)"></span><span style="width:45%;height:${s/mx*120}px;background:var(--s2)"></span></div>
+        <span style="font-size:9.5px;color:var(--muted);margin-top:2px">${m.slice(5)==='01'?m.slice(2,4)+'年':''}</span></div>`}).join('')}</div>
+      <div class="src" style="margin-top:6px">${M.length} 個月合計：海保 ${tc} 天有海警船在鄰接區、進入領海 ${M.reduce((s,m)=>s+(jt[m]||0),0)} 天。資料：<a href="${esc(JCG.url)}" target="_blank" rel="noopener">海上保安庁 尖閣諸島周辺海域</a>（截至 ${esc(D[D.length-1][0])}）。本站 AIS 資料至 ${esc(end)}。</div></div>`}
+  x.innerHTML=h;box.append(x)})};
 })();
 
 </script>
