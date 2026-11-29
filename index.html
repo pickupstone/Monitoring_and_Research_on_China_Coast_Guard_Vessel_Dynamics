@@ -3,7 +3,7 @@
 <title>中國海警船 AIS 勤務分析</title>
 <script data-goatcounter="https://pickupstone.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <script>addEventListener('hashchange',function(){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:location.pathname+location.hash,title:document.title+' '+location.hash})}catch(e){}})</script>
-<script>try{var _t=localStorage.getItem('ccg_theme');if(_t==='light'||_t==='dark')document.documentElement.dataset.theme=_t}catch(e){}</script>
+<script>window.__DEF_THEME='dark';try{var _t=localStorage.getItem('ccg_theme')||'dark';if(_t==='light'||_t==='dark')document.documentElement.dataset.theme=_t}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2016,7 +2016,7 @@ window.__DEF_HASH='#summary';
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const root=document.documentElement;const TK='ccg_theme';
 /* ===== 1. theme ===== */
-function themeGet(){try{return localStorage.getItem(TK)||'auto'}catch(e){return 'auto'}}
+function themeGet(){try{return localStorage.getItem(TK)||window.__DEF_THEME||'auto'}catch(e){return window.__DEF_THEME||'auto'}}
 function themeApply(m){if(m==='light'||m==='dark')root.dataset.theme=m;else delete root.dataset.theme;
   const b=document.getElementById('theme-btn');if(b){b.textContent=m==='dark'?'配色：深色':m==='light'?'配色：淺色':'配色：自動';b.title='切換深色／淺色（目前：'+(m==='dark'?'深色':m==='light'?'淺色':'跟隨系統')+'）'}
   restyleMap()}
@@ -2305,6 +2305,70 @@ function guide(){const sec=document.getElementById('v-summary');if(!sec||documen
   const nb=document.getElementById('now-box');if(nb)nb.after(g);else sec.prepend(g)}
 let tries=0;const iv2=setInterval(()=>{tries++;const ok=nowBox();if(ok||tries>60){clearInterval(iv2);guide()}},500);
 setInterval(()=>{if(document.getElementById('now-box'))nowBox()},60000);
+})();
+
+/* ---------- 深色「情報中心」介面：深色時套用（HUD 狀態列、面板角框、地圖格線、告警脈衝） ---------- */
+(function(){
+const root=document.documentElement;
+const st=document.createElement('style');st.textContent=`
+html.ops{--bg:#05090f;--surface:#0a121c;--ink:#d8e6f5;--ink-2:#a9bdd3;--muted:#7088a3;--rule:#17283d;--rule-2:#0f1b2a;
+  --accent:#36d6ff;--accent-soft:#0c2433;--land:#0e1a28;--land-edge:#24476a;--sea:#040a12;
+  --s1:#4c8dff;--s2:#ff7a3d;--s3:#22d39a;--s4:#5d6f84;--warn:#ffb547;--warn-soft:#33240c;--crit:#ff4d5e;--crit-soft:#3a0f16;--ok:#3fe08f;color-scheme:dark}
+html.ops body{background:radial-gradient(1200px 600px at 50% -200px,#0d1c2e 0%,#05090f 70%) fixed}
+html.ops header.top{background:transparent}
+html.ops header.top .eyebrow,html.ops .sec-head .eyebrow{font-family:var(--f-mono);color:var(--accent);letter-spacing:.18em}
+html.ops header.top h1{letter-spacing:.04em;text-shadow:0 0 18px rgba(54,214,255,.18)}
+html.ops nav.tabs{background:rgba(5,9,15,.86);backdrop-filter:blur(6px);border-bottom:1px solid rgba(54,214,255,.25)}
+html.ops nav.tabs #tabs a[aria-current="page"],html.ops nav.tabs #tabs a.on{color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent),0 6px 14px -8px rgba(54,214,255,.6)}
+html.ops .panel,html.ops .tile,html.ops .now-box,html.ops .guide,html.ops .mp-card,html.ops .mp-side,html.ops .callout,html.ops .mp-legend,html.ops #mp-sum>*{
+  background:linear-gradient(180deg,rgba(13,27,43,.94),rgba(7,14,23,.94));border-color:rgba(54,214,255,.18)!important;
+  box-shadow:inset 0 0 0 1px rgba(54,214,255,.03),0 10px 28px rgba(0,0,0,.35)}
+html.ops .panel,html.ops .now-box,html.ops .mp-card{position:relative}
+html.ops .panel::before,html.ops .now-box::before,html.ops .mp-card::before{content:"";position:absolute;left:-1px;top:-1px;width:14px;height:14px;border-left:2px solid var(--accent);border-top:2px solid var(--accent);pointer-events:none;opacity:.8}
+html.ops .panel::after,html.ops .now-box::after,html.ops .mp-card::after{content:"";position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);pointer-events:none;opacity:.8}
+html.ops .tile .v,html.ops .now-tiles .v,html.ops #mp-sum .v{font-family:var(--f-mono);color:var(--accent);text-shadow:0 0 14px rgba(54,214,255,.35)}
+html.ops .now-tiles .crit .v{color:var(--crit);text-shadow:0 0 14px rgba(255,77,94,.45)}html.ops .now-tiles .warn .v{color:var(--warn);text-shadow:0 0 14px rgba(255,181,71,.35)}
+html.ops .now-tiles a{background:rgba(5,12,20,.6)}html.ops .now-tiles a:hover{box-shadow:0 0 0 1px var(--accent),0 0 16px rgba(54,214,255,.25)}
+html.ops .btn{background:rgba(9,20,32,.9);border-color:rgba(54,214,255,.3);color:var(--ink)}html.ops .btn:hover{border-color:var(--accent);color:var(--accent)}
+html.ops #mp-map{border:1px solid rgba(54,214,255,.28)!important;box-shadow:0 0 0 1px rgba(54,214,255,.05),0 0 40px rgba(54,214,255,.08)}
+html.ops #mp-map::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:401;
+  background-image:linear-gradient(rgba(54,214,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(54,214,255,.055) 1px,transparent 1px);background-size:56px 56px;
+  -webkit-mask-image:radial-gradient(ellipse at center,#000 55%,transparent 100%);mask-image:radial-gradient(ellipse at center,#000 55%,transparent 100%)}
+html.ops .leaflet-tooltip{background:#0a1522;color:var(--ink);border:1px solid rgba(54,214,255,.35);box-shadow:0 0 14px rgba(54,214,255,.18)}
+html.ops .leaflet-tooltip-top:before{border-top-color:rgba(54,214,255,.35)}
+html.ops .leaflet-control-zoom a{background:#0a1522;color:var(--accent);border-color:rgba(54,214,255,.3)}
+html.ops input[type=text],html.ops input[type=search],html.ops input[type=number],html.ops input:not([type]),html.ops select{background:#07111c;color:var(--ink);border:1px solid rgba(54,214,255,.3)}
+html.ops .mp-lbl.tw{color:#7fe3ff}html.ops .mp-lbl.cn{color:#8ea3bb}html.ops .mp-slbl{color:#e8f3ff}
+.ops-hud{display:none}
+html.ops .ops-hud{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-family:var(--f-mono);font-size:12px;color:var(--muted);
+  border:1px solid rgba(54,214,255,.22);background:rgba(5,12,20,.75);border-radius:6px;padding:6px 12px;margin:0 0 12px;letter-spacing:.04em}
+html.ops .ops-hud b{color:var(--ink);font-weight:500}html.ops .ops-hud .live{color:var(--ok)}
+html.ops .ops-hud .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);margin-right:6px;animation:opsblink 2s infinite}
+html.ops .ops-hud .crit{color:var(--crit)}
+.ops-pulse{width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid var(--crit);opacity:0;animation:opspulse 2.2s ease-out infinite;pointer-events:none}
+@keyframes opspulse{0%{transform:scale(.45);opacity:.95}100%{transform:scale(1.6);opacity:0}}
+@keyframes opsblink{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.ops-pulse,html.ops .ops-hud .dot{animation:none}.ops-pulse{opacity:.7}}`;document.head.append(st);
+function isDark(){const t=root.dataset.theme;if(t)return t==='dark';try{return matchMedia('(prefers-color-scheme: dark)').matches}catch(e){return false}}
+function sync(){const on=isDark();if(root.classList.contains('ops')!==on){root.classList.toggle('ops',on);if(window.__mapRedraw)setTimeout(()=>{window.__mapRedraw();
+  if(MP.land){const c=v=>getComputedStyle(root).getPropertyValue(v).trim();MP.land.setStyle({color:c('--land-edge'),fillColor:c('--land')})}},30)}}
+new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-theme']});try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',sync)}catch(e){}sync();
+/* HUD status strip above the map */
+function hud(){const sum=document.getElementById('mp-sum');if(!sum)return false;let h=document.getElementById('ops-hud');
+  if(!h){h=document.createElement('div');h.id='ops-hud';h.className='ops-hud';sum.before(h)}
+  const now=new Date();const tpe=new Date(now.getTime()+8*3600e3).toISOString().slice(11,19),utc=now.toISOString().slice(11,19);
+  const D=(typeof DBLIVE!=='undefined'&&DBLIVE)||{};const de=D.data_end?(typeof tpz==='function'?tpz(D.data_end):D.data_end):'—';
+  const lag=D.data_end?Math.max(0,(now-Date.parse(String(D.data_end).slice(0,16)+':00Z'))/3.6e6):null;
+  let sea=0,hot=0;if(typeof ships!=='undefined')ships.forEach(s=>{const p=ccgPos(s.hull);if(!p||!(p.state||'').startsWith('在海'))return;sea++;const al=ccgAlerts(s.hull);if(al.some(a=>a.level>=3))hot++});
+  h.innerHTML=`<span class="live"><span class="dot"></span>MONITORING</span><span>台北 <b>${tpe}</b></span><span>UTC <b>${utc}</b></span><span>AIS 最新 <b>${de}</b>${lag!=null?`（落後 ${lag<48?Math.round(lag)+' 小時':Math.round(lag/24)+' 天'}）`:''}</span><span>出海中 <b>${sea}</b></span><span class="${hot?'crit':''}">高告警 <b>${hot}</b></span>`;return true}
+let hv=setInterval(()=>{if(hud()){clearInterval(hv);setInterval(hud,1000)}},500);
+/* pulsing ring under ships with medium / high alerts or a forecast deviation (dark interface only) */
+function hotLv(h){const al=ccgAlerts(h);let lv=al.length?Math.max(...al.map(a=>a.level)):0;const ps=PRED&&predState(h);if(ps&&ps.state.startsWith('在海')&&ps.pa&&ps.pa.length)lv=Math.max(lv,...ps.pa.map(a=>a[0]));return lv}
+const wrap=()=>{const orig=window.__shipLbl;if(!orig||orig.__ops)return;const f=function(p,s,g){const a=orig(p,s,g);if(!root.classList.contains('ops')||g!=='sea'||!MP.map)return a;
+    if(hotLv(s.hull)<2)return a;if(!MP.map.getPane('mpPulse')){const q=MP.map.createPane('mpPulse');q.style.zIndex=455;q.style.pointerEvents='none'}
+    const pu=L.marker([p.lat,p.lon],{pane:'mpPulse',interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:null,html:'<div class="ops-pulse"></div>'})});
+    return a?L.layerGroup([a,pu]):pu};f.__ops=true;window.__shipLbl=f};
+const wv=setInterval(()=>{if(window.__shipLbl){clearInterval(wv);wrap();if(window.__mapRedraw)window.__mapRedraw()}},400);
 })();
 
 </script>
