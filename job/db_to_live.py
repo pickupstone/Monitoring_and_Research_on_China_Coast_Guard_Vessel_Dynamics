@@ -49,6 +49,16 @@ def main(repo, ex):
         days = merge(os.path.join(live, 'news.json'), N, 60)
         json.dump(days, open(os.path.join(live, 'news.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
         done.append(f"news.json {len(days)} days, newest {days[0]['date']}")
+    # model status (forecast hits since going live, daily alert counts): live/model.json
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import model_eval; M = model_eval.main([repo])
+        lf2 = os.path.join(live, 'latest.json')
+        if M and os.path.exists(lf2):                     # the scheduled publish commits latest.json: carry the model status in it
+            L2 = json.load(open(lf2)); L2['model'] = dict(M, live=dict(M['live'], recent=M['live']['recent'][:12]))
+            json.dump(L2, open(lf2, 'w'), ensure_ascii=False, separators=(',', ':'))
+    except Exception as e:
+        print('model_eval skipped:', e)
     print('; '.join(done) or 'nothing to publish')
 
 if __name__ == '__main__':

@@ -2372,6 +2372,56 @@ const wv=setInterval(()=>{if(window.__shipLbl){clearInterval(wv);wrap();if(windo
 })();
 
 window.__IA3=true;
+/* ---------- 模型狀態頁（公開版：讀 live/model.json） ---------- */
+(function(){
+if(!window.__IA3)return;
+const main=document.querySelector('.view')&&document.querySelector('.view').parentElement;if(!main||document.getElementById('v-model'))return;
+const V=document.createElement('div');V.className='view';V.id='v-model';V.hidden=true;main.append(V);
+if(typeof VIEWS_IDS!=='undefined'&&!VIEWS_IDS.includes('model'))VIEWS_IDS.push('model');
+const st=document.createElement('style');st.textContent=`
+.mdl-badge{display:inline-block;font-size:13px;padding:2px 10px;border-radius:12px;margin-left:10px;vertical-align:4px;border:1px solid}
+.mdl-badge.ok{color:var(--ok);border-color:var(--ok)}.mdl-badge.warn{color:var(--warn);border-color:var(--warn)}.mdl-badge.crit{color:var(--crit);border-color:var(--crit)}.mdl-badge.na{color:var(--muted);border-color:var(--rule)}
+.mdl-bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}.mdl-bar .nm{flex:0 0 11em}.mdl-bar .tr{flex:1;height:12px;background:var(--rule-2);border-radius:2px;position:relative;max-width:420px}
+.mdl-bar .f{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:2px}.mdl-bar .f.b{background:var(--s4)}.mdl-bar .n{width:3.5em;text-align:right;font-family:var(--f-mono)}
+.mdl-ad{display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:8px}.mdl-ad div{flex:1;display:flex;flex-direction:column-reverse;min-width:8px}
+.mdl-ad span{display:block}.mdl-ad .l{font-size:10px;color:var(--muted);text-align:center;margin-top:3px;white-space:nowrap}
+.ok-t{color:var(--ok)}.no-t{color:var(--crit)}`;document.head.append(st);
+const pct=x=>x==null?'—':Math.round(x*100)+'%';
+const BN={ship_most_common:'這艘船最常去的海域',previous_mission:'跟上一趟一樣',fleet_most_common:'全艦隊最常去的海域'};
+function bar(nm,v,cls){return `<div class="mdl-bar"><span class="nm">${esc(nm)}</span><span class="tr"><span class="f ${cls||''}" style="width:${Math.round((v||0)*100)}%"></span></span><span class="n">${pct(v)}</span></div>`}
+function render(d){const M=d.model||{},B=M.backtest||{},T=B.test||{},Lv=d.live||{},D=d.drift||{};
+  const cls={正常:'ok',注意:'warn',需要重訓:'crit'}[D.status]||'na';
+  const ad=(d.alerts_daily||[]).slice(-21);const amax=Math.max(1,...ad.map(a=>a[1]+a[2]+a[3]));
+  const zones=[...new Set([...Object.keys(B.per_dest||{}),...Object.keys(Lv.by_zone||{})])];
+  V.innerHTML=`<section><div class="sec-head"><div class="eyebrow">Model · 模型狀態</div><h2>出港預測模型狀態<span class="mdl-badge ${cls}">${esc(D.status||'—')}</span></h2>
+    <p class="lede">預測「這一趟出海最可能去哪個海域」。下面是事前回測的成績，以及上線後實際命中的情形；上線後成績明顯變差時會標示「需要重訓」。${esc(D.note||'')}</p></div>
+    <div class="tiles">
+      <div class="tile"><span class="v" style="font-size:20px">${esc(M.version||'—')}</span><span class="l">模型版本（建置日）</span><span class="s">訓練資料 ${esc((M.data_window||[]).join(' 至 '))}</span></div>
+      <div class="tile"><span class="v">${pct(T.top3)}</span><span class="l">回測：前三名猜中</span><span class="s">${(T.n||0).toLocaleString()} 趟測試航次</span></div>
+      <div class="tile"><span class="v">${pct(T.top1)}</span><span class="l">回測：第一名猜中</span></div>
+      <div class="tile"><span class="v">${pct(Lv.top3)}</span><span class="l">上線後：前三名猜中</span><span class="s">${Lv.n||0} 趟已返港航次；${Lv.open||0} 趟進行中</span></div>
+      <div class="tile"><span class="v">${pct(Lv.top1)}</span><span class="l">上線後：第一名猜中</span></div>
+      <div class="tile"><span class="v" style="font-size:20px">${esc((M.refresh||{}).next||'—')}</span><span class="l">下次重建</span><span class="s">規劃每月一次</span></div></div>
+    <div class="grid2"><div class="panel"><div class="chart-title">模型 vs. 簡單猜法（回測，前三名猜中率）</div><div class="chart-sub">模型要比「直接猜這艘船最常去的地方」好，才有參考價值。</div>
+        ${bar('本模型',T.top3)}${Object.entries(B.baselines||{}).map(([k,v])=>bar(BN[k]||k,v.top3,'b')).join('')}
+        <div class="chart-sub" style="margin-top:8px">台灣相關海域（台灣周邊、外圍、海峽）的航次較少、較難預測：前三名猜中 ${pct((B.test_tw||{}).top3)}（${(B.test_tw||{}).n||0} 趟）。</div></div>
+      <div class="panel"><div class="chart-title">每日告警數（近 ${ad.length} 天）</div><div class="chart-sub">紅＝高、橘＝中、灰＝低。告警數突然暴增或歸零，可能是資料或模型出了問題。</div>
+        <div class="mdl-ad">${ad.map(a=>`<div title="${esc(a[0])}：高 ${a[1]}、中 ${a[2]}、低 ${a[3]}"><span class="l">${esc(String(a[0]).slice(5))}</span><span style="height:${a[3]/amax*100}px;background:var(--s4)"></span><span style="height:${a[2]/amax*100}px;background:var(--warn)"></span><span style="height:${a[1]/amax*100}px;background:var(--crit)"></span></div>`).join('')}</div></div></div>
+    <div class="panel" style="margin-top:14px"><div class="chart-title">各目的地海域的猜中率</div><div class="tablebox"><table><thead><tr><th>實際去的海域</th><th class="r">回測趟數</th><th class="r">回測前三名</th><th class="r">上線後趟數</th><th class="r">上線後前三名</th></tr></thead>
+        <tbody>${zones.map(z=>{const b=(B.per_dest||{})[z]||{},l=(Lv.by_zone||{})[z]||{};return `<tr><td>${esc(z)}</td><td class="r num">${b.n||''}</td><td class="r num">${b.n?pct(b.top3):''}</td><td class="r num">${l.n||''}</td><td class="r num">${l.n?pct(l.top3):''}</td></tr>`}).join('')}</tbody></table></div></div>
+      <div class="panel" style="margin-top:14px"><div class="chart-title">上線後最近返港的航次：預測 vs. 實際</div><div class="tablebox"><table><thead><tr><th>船</th><th>出港</th><th>預測前三名</th><th>實際</th><th></th></tr></thead>
+        <tbody>${(Lv.recent||[]).map(r=>`<tr><td>${shipLink(r.h)}</td><td class="mono">${esc(typeof tpz==='function'?tpz(r.dep):r.dep)}</td><td>${r.forecast.map(esc).join('、')}</td><td>${esc(r.actual)}</td><td>${r.top1?'<span class="ok-t">第一名</span>':r.top3?'<span class="ok-t">前三名</span>':'<span class="no-t">未猜中</span>'}</td></tr>`).join('')||'<tr><td class="empty" colspan="5">尚無返港航次。</td></tr>'}</tbody></table></div></div>
+    <div class="panel" style="margin-top:14px"><div class="chart-title">方法與更新方式</div><p style="font-size:14px">${esc(M.method||'')}</p>
+      <p style="font-size:14px">資料切分：訓練 ${esc((M.split||{}).train||'')}；驗證 ${esc((M.split||{}).validate||'')}；測試 ${esc((M.split||{}).test||'')}。共 ${(M.n_ship||0).toLocaleString()} 艘、${(M.n_mission||0).toLocaleString()} 趟有明確去向的出海任務。</p>
+      <p style="font-size:14px">${esc((M.refresh||{}).policy||'')}</p><p class="src">本頁資料更新：${esc(typeof tpz==='function'?tpz(d.updated):d.updated)}（台北）</p></div></section>`}
+let loaded=false;function load(){if(loaded)return;loaded=true;
+  const fromLive=()=>(typeof DBLIVE!=='undefined'&&DBLIVE&&DBLIVE.model)||null;
+  fetch('live/model.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{let tries=0;const go=()=>{const m=fromLive();
+    if(!m&&!j&&tries++<20)return setTimeout(go,300);const d=m&&(!j||String(m.updated)>=String(j.updated))?m:j;
+    if(d)render(d);else V.innerHTML='<section><p class="empty">模型狀態資料尚未產生。</p></section>'};go()})}
+function onR(){if(location.hash==='#model')load()}addEventListener('hashchange',onR);onR();
+})();
+
 /* ---------- 資訊架構：態勢／檔案／趨勢三大區、全站搜尋、船艦檔案與海域檔案 ---------- */
 (function(){
 const st=document.createElement('style');st.textContent=`
