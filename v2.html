@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>海警船動態監控（新版試行）</title>
+<title>海警船動態監控</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -13,7 +13,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC',sans-serif;font-size:14px;line-height:1.55}
 .wrap{max-width:1392px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
-.mono{font-family:'IBM Plex Mono',monospace}
+.mono{font-family:Consolas,'IBM Plex Mono',monospace}
 .muted{color:var(--muted)}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.08em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -42,13 +42,13 @@ td,th{padding:7px 0;text-align:left}
 th{font-weight:500;color:var(--muted);font-size:12px}
 tbody tr{border-top:1px solid var(--line2)}
 .num{text-align:right}
-svg text{font-family:'Noto Sans TC',sans-serif}
+svg text{font-family:'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif}
 #tip{position:fixed;pointer-events:none;background:#0f1b27;border:1px solid #2b4257;border-radius:8px;padding:6px 10px;font-size:12.5px;z-index:50;display:none;max-width:280px}
 .empty{color:var(--muted);padding:24px;text-align:center}
 .load{padding:80px 20px;text-align:center;color:var(--muted)}
 .lmap{width:100%;border-radius:10px;background:#0d1b28;border:1px solid var(--line)}
-.leaflet-container{background:#0d1b28;font-family:'Noto Sans TC',sans-serif}
-.leaflet-tooltip.hl{background:none;border:0;box-shadow:none;color:#e6edf3;font:600 12px 'IBM Plex Mono',monospace;text-shadow:0 0 3px #0d1b28,0 0 3px #0d1b28,0 0 3px #0d1b28;padding:0}
+.leaflet-container{background:#0d1b28;font-family:'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif}
+.leaflet-tooltip.hl{background:none;border:0;box-shadow:none;color:#e6edf3;font:600 12px Consolas,'IBM Plex Mono',monospace;text-shadow:0 0 3px #0d1b28,0 0 3px #0d1b28,0 0 3px #0d1b28;padding:0}
 .leaflet-tooltip.hl:before{display:none}
 .leaflet-tooltip.tp{background:#0f1b27;color:#e6edf3;border:1px solid #2b4257;border-radius:8px;font-size:12.5px}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0f1b27;color:#e6edf3;border:1px solid #2b4257}
@@ -62,6 +62,9 @@ svg text{font-family:'Noto Sans TC',sans-serif}
 .pick select:disabled{opacity:.55}
 .tb{font-size:13px}.tb td{padding:7px 10px 7px 0;vertical-align:top}.tb th{padding-right:10px}
 details summary{cursor:pointer}
+@media (min-width:721px){.z0n{display:none}}
+@media (max-width:720px){.tile.z0{display:none}.lv-main{display:contents!important}.lv-list{order:1}.lv-sit{order:2}.lv-map{order:3}.lv-map .lmap{height:440px!important}}
+.fold summary::marker{color:var(--muted)}
 @media (max-width:640px){.tab{padding:8px 14px}.shiprow{grid-template-columns:4px 84px minmax(0,1fr)}.shiprow>:last-child{display:none}}
 </style>
 </head>
@@ -69,8 +72,8 @@ details summary{cursor:pointer}
 <div class="wrap">
 <div class="top">
 <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
-<div style="font-weight:700;font-size:15px;letter-spacing:.04em">海警船動態監控 <span class="chip static" style="font-size:11px;padding:2px 8px;margin-left:4px">新版試行</span></div>
-<div class="tabs"><button class="tab" data-tab="live">即時動態</button><button class="tab" data-tab="ana">歷史分析</button></div>
+<div style="font-weight:700;font-size:15px;letter-spacing:.04em">海警船動態監控 <span class="chip static" style="font-size:11px;padding:2px 8px;margin-left:4px">公開版</span></div>
+<div class="tabs"><button class="tab" data-tab="live">最新公開動態</button><button class="tab" data-tab="ana">歷史分析</button></div>
 </div>
 <div style="text-align:right;font-size:13px" class="muted" id="hdr-right"></div>
 </div>
@@ -94,20 +97,27 @@ const PATROL=[['北部偵巡區',[[123.2,29.44],[123.46,29.44],[123.4,26.67],[12
 ['西南偵巡區',[[121.1,21.04],[117.53,20.98],[117.53,21.38],[119.98,22.68],[120.3,22.6],[120.52,22.2]]],
 ['峽南偵巡區',[[117.53,21.38],[117.53,23.06],[119.0,24.28],[119.98,23.87],[120.1,23.0],[119.98,22.68]]],
 ['峽北偵巡區',[[119.0,24.28],[119.82,24.91],[120.72,26.18],[120.93,25.23],[120.9,24.85],[120.5,24.25],[119.98,23.87]]]];
-const CONCERN=['北部偵巡區','東北偵巡區','東南偵巡區','西南偵巡區','峽南偵巡區','峽北偵巡區','金門','馬祖','釣魚台','東沙'];
+const NEAR='本島近岸',Z24='台灣本島周邊(24浬內)';
+const CONCERN=['北部偵巡區','東北偵巡區','東南偵巡區','西南偵巡區','峽南偵巡區','峽北偵巡區',NEAR,'金門','馬祖','釣魚台','東沙'];
 function km(a,b,c,d){const p=Math.PI/180,x=Math.sin((c-a)*p/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin((d-b)*p/2)**2;return 12742*Math.asin(Math.sqrt(x))}
 function pip(lo,la,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>la)!==(yj>la)&&lo<(xj-xi)*(la-yi)/(yj-yi)+xi)ins=!ins}return ins}
 function keyArea(la,lo){if(Math.min(km(la,lo,25.745,123.47),km(la,lo,25.925,124.56))<=60)return'釣魚台';if(km(la,lo,24.44,118.37)<=25)return'金門';
  if(km(la,lo,26.16,119.95)<=30||km(la,lo,26.37,120.48)<=20)return'馬祖';if(km(la,lo,23.57,119.58)<=40)return'澎湖';if(km(la,lo,20.70,116.73)<=60)return'東沙';
  if(la>=4&&la<=12.5&&lo>=109&&lo<=118.5)return'南沙';return null}
 const westOf=(la,lo)=>la>=22.5&&la<=27&&lo>=116.5&&lo<=121.5&&lo<118+(la-23);
-function region(la,lo,zone){for(const[n,p]of PATROL)if(pip(lo,la,p))return{r:n,sub:n==='峽南偵巡區'&&km(la,lo,23.57,119.58)<=40?'澎湖':null};
- const k=keyArea(la,lo);if(k)return{r:k,sub:null};if(westOf(la,lo))return{r:'海峽中線以西',sub:null};return{r:'其他',sub:zone||'其他'}}
+/* 本島近岸＝台灣本島 24 浬內、不在六大偵巡區內的海面（與海域「台灣本島周邊(24浬內)」同一算法） */
+const TWP=[[121.0,25.3],[121.55,25.3],[121.95,25.0],[121.85,24.6],[121.6,24.0],[121.4,23.2],[121.0,22.4],[120.85,21.9],[120.7,22.0],[120.6,22.4],[120.25,22.65],[120.1,23.0],[120.15,23.6],[120.35,24.2],[120.7,24.65],[121.0,25.05]];
+function near24(la,lo){if(la<21.3||la>26||lo<119.4||lo>122.7)return false;if(pip(lo,la,TWP))return true;for(let i=0;i<TWP.length;i++){const[x1,y1]=TWP[i],[x2,y2]=TWP[(i+1)%TWP.length];for(let k=0;k<=10;k++)if(km(la,lo,y1+(y2-y1)*k/10,x1+(x2-x1)*k/10)<=45)return true}return false}
+function region(la,lo,zone){for(const[n,p]of PATROL)if(pip(lo,la,p)){const k=keyArea(la,lo);return{r:n,sub:n==='峽南偵巡區'&&k==='澎湖'?'澎湖':k==='釣魚台'?'釣魚台周邊':null}}
+ const k=keyArea(la,lo);if(k)return{r:k,sub:null};if(zone?zone===Z24:near24(la,lo))return{r:NEAR,sub:null};if(westOf(la,lo))return{r:'海峽中線以西',sub:null};return{r:'其他',sub:zone||'其他'}}
 const isConcern=r=>CONCERN.includes(r);
 const short=r=>r.replace('偵巡區','');
 
 /* ---------- time ---------- */
-const tpe=s=>{if(!s)return'';const d=new Date(s.length<=16?s+':00Z':s);d.setHours(d.getHours()+8);return d.toISOString().slice(0,16).replace('T',' ')};
+const tpe=s=>{if(!s)return'';const d=new Date(s.length<=16?s+':00Z':s);if(isNaN(d))return String(s);return new Date(+d+8*36e5).toISOString().slice(0,16).replace('T',' ')};
+/* 告警文字裡的時間是 UTC，顯示時換成台北時間 */
+const tzt=s=>String(s??'').replace(/(\d{4}-\d\d-\d\d) (\d\d:\d\d)～(\d\d:\d\d) UTC/g,(_,d,a,b)=>tpe(d+'T'+a)+'～'+tpe(d+'T'+b).slice(11)+'（台北）').replace(/(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?!～|（台北）)(:\d\d)?( UTC)?/g,(_,d,a)=>tpe(d+'T'+a)+'（台北）').replace(/（台北 (\d+) 時）/g,'');
+const PZN=p=>p?((D.pred&&D.pred.pz||{})[p]||p):'';
 const ago=(s,ref)=>{const h=(new Date(ref+'Z')-new Date(s+':00Z'))/36e5;return h<1?Math.round(h*60)+' 分鐘':h<48?h.toFixed(1)+' 小時':(h/24).toFixed(1)+' 天'};
 
 /* ---------- map ---------- */
@@ -126,7 +136,7 @@ const T=(x,y,s,txt,o='')=>`<text x="${x}" y="${y}" font-size="${s}" ${o}>${txt}<
 const MAPS=[];
 function lmap(id,{bb,center=[23.7,121],zoom=6,labels=true}={}){
  const el=document.getElementById(id);if(!el)return null;if(!window.L){el.innerHTML='<div class="empty">地圖元件載入失敗，請重新整理。</div>';return null}
- const m=L.map(el,{zoomSnap:.25,minZoom:2,maxZoom:12,attributionControl:false,preferCanvas:true,worldCopyJump:false});MAPS.push(m);
+ const m=L.map(el,{zoomSnap:.25,minZoom:2,maxZoom:12,attributionControl:false,preferCanvas:true,worldCopyJump:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false});MAPS.push(m);
  if(bb)m.fitBounds([[bb[2],bb[0]],[bb[3],bb[1]]]);else m.setView(center,zoom);
  L.geoJSON(LAND,{style:{color:'#2c3e50',weight:.8,fillColor:'#1a2733',fillOpacity:1},interactive:false}).addTo(m);
  PATROL.forEach(([n,p])=>L.polygon(p.map(([a,b])=>[b,a]),{color:'#2f5a7a',weight:1,dashArray:'2 4',fill:false,interactive:false}).addTo(m));
@@ -157,187 +167,255 @@ function predictPath(h){
  const pick=R=>{const A=[];for(const[hh,bw]of cands){const T=TR[hh];if(!T||!T.length)continue;let last=-1e9;
    for(const e of T){if(atSea?e[3]!==1:e[3]!==0)continue;const d=km(e[1],e[2],cur[0],cur[1]);if(d>R)continue;const t0=atSea?e[0]:e[0]+(e[4]||0);
     if(t0-last<48)continue;if(!posAt(T,t0+72))continue;last=t0;
-    const dd=Math.abs(doy(hr2iso(t0))-dy),sea=Math.min(dd,365-dd)<=45?1.5:1;A.push({hh,T,t0,o:[e[1],e[2]],w:bw*sea*(0.5+0.5*t0/tmax),self:hh===h})}}return A};
+    const dd=Math.abs(doy(hr2iso(t0))-dy),sea=Math.min(dd,365-dd)<=45?1.5:1;A.push({hh,T,t0,o:[e[1],e[2]],w:bw*sea*Math.max(.1,0.5+0.5*t0/tmax),self:hh===h})}}return A};
  let A=[];for(const R of(atSea?[60,100,160]:[15,30])){A=pick(R);if(A.length>=8)break}
  if(A.length<4)return PCACHE[h]=null;
  const steps=[];for(let k=6;k<=72;k+=6){const S=[];A.forEach(a=>{const q=posAt(a.T,a.t0+k);if(!q)return;const f=atSea?Math.max(0,1-k/48):0;S.push({la:q[0]+(cur[0]-a.o[0])*f,lo:q[1]+(cur[1]-a.o[1])*f,w:a.w,port:q[2]===0})});
-  if(S.length<4)break;const la=wq(S.map(x=>[x.la,x.w]),.5),lo=wq(S.map(x=>[x.lo,x.w]),.5);const ds=S.map(x=>[km(x.la,x.lo,la,lo),x.w]);
-  steps.push({k,la,lo,r50:Math.max(8,wq(ds,.5)),r80:Math.max(15,wq(ds,.8)),S})}
+  if(S.length<4)break;let la=wq(S.map(x=>[x.la,x.w]),.5),lo=wq(S.map(x=>[x.lo,x.w]),.5);
+  if(atSea){la=cur[0]+.6*(la-cur[0]);lo=cur[1]+.6*(lo-cur[1])}   // 往目前位置收縮、範圍乘 1.1：以前一年資料選定，最近一年 80% 圈命中 80–82%
+  const ds=S.map(x=>[km(x.la,x.lo,la,lo),x.w]);
+  steps.push({k,la,lo,r80:Math.max(15,wq(ds,.8)*1.1),S})}
  if(!steps.length)return PCACHE[h]=null;
  const last=steps[steps.length-1],tw=last.S.reduce((m,x)=>m+x.w,0);const dest={};
  last.S.forEach(x=>{const k=x.port?'返回港口':(r=>r.r==='其他'?'關切海域外':r.r==='海峽中線以西'?'海峽中線以西':r.r)(region(x.la,x.lo));dest[k]=(dest[k]||0)+x.w/tw});
  return PCACHE[h]={atSea,cur,t0:t0s,n:A.length,nSelf:A.filter(a=>a.self).length,steps,dest:Object.entries(dest).sort((a,b)=>b[1]-a[1]).slice(0,4)}}
-function drawPath(m,pp,col=C.acc){const g=L.layerGroup();if(!pp)return g;
- [24,48,72].forEach(k=>{const st=pp.steps.find(x=>x.k===k);if(!st)return;
-  L.circle([st.la,st.lo],{radius:st.r80*1000,color:col,weight:1,opacity:.6,fillColor:col,fillOpacity:.06,dashArray:'4 4',interactive:false}).addTo(g);
-  L.circle([st.la,st.lo],{radius:st.r50*1000,color:col,weight:0,fillColor:col,fillOpacity:.16,interactive:false}).addTo(g)});
- L.polyline([pp.cur,...pp.steps.map(x=>[x.la,x.lo])],{color:col,weight:3,opacity:.95,dashArray:'8 6'}).addTo(g);
+/* 50%／80% 可能範圍：樣本點的加權核密度網格，與回測、資料介面 /ccg/route 同一套算法 */
+function cellsOf(S,hz,bw){const res=.2,D_=new Map();bw=bw||25+hz;const r=Math.ceil(2.5*bw/111/res);
+ S.forEach(([a,o,w])=>{const ia=Math.round(a/res),io=Math.round(o/res),c=Math.max(Math.cos(a*Math.PI/180),.3),rj=Math.floor(r/c)+1;
+  for(let i=ia-r;i<=ia+r;i++){const dy=(i*res-a)*111;for(let j=io-rj;j<=io+rj;j++){const dx=(j*res-o)*111*c,q=(dx*dx+dy*dy)/(bw*bw);if(q<6.25){const k=i+','+j;D_.set(k,(D_.get(k)||0)+w*Math.exp(-q/2))}}}});
+ const L_=[...D_].map(([k,d])=>{const[i,j]=k.split(',').map(Number);return[d*Math.cos(i*res*Math.PI/180),i,j]}).sort((x,y)=>y[0]-x[0]);
+ const tot=L_.reduce((m,x)=>m+x[0],0)||1,o={50:[],80:[]};let acc=0;for(const[m,i,j]of L_){if(acc>=.8*tot)break;if(acc<.5*tot)o[50].push([i,j]);o[80].push([i,j]);acc+=m}
+ const eq=l=>Math.sqrt(l.reduce((m,[i])=>m+Math.cos(i*res*Math.PI/180),0)*(res*111)**2/Math.PI);o.r50=eq(o[50]);o.r80=eq(o[80]);return o}
+const cellPoly=l=>l.map(([i,j])=>[[i*.2-.1,j*.2-.1],[i*.2-.1,j*.2+.1],[i*.2+.1,j*.2+.1],[i*.2+.1,j*.2-.1]]);
+function cellEdge(l){const H=new Set(l.map(([i,j])=>i+','+j)),E=[];l.forEach(([i,j])=>{const a=i*.2-.1,b=i*.2+.1,c=j*.2-.1,d=j*.2+.1;
+ if(!H.has((i-1)+','+j))E.push([[a,c],[a,d]]);if(!H.has((i+1)+','+j))E.push([[b,c],[b,d]]);if(!H.has(i+','+(j-1)))E.push([[a,c],[b,c]]);if(!H.has(i+','+(j+1)))E.push([[a,d],[b,d]])});return E}
+function drawPath(m,pp,col=C.acc,hzSel=24){const g=L.layerGroup();if(!pp)return g;
+ [72,48,24].forEach(k=>{const st=pp.steps.find(x=>x.k===k);if(!st)return;
+  if(st.R){if(k===hzSel){L.polygon(cellPoly(st.R[80]),{stroke:false,fillColor:col,fillOpacity:.13,interactive:false}).addTo(g);L.polygon(cellPoly(st.R[50]),{stroke:false,fillColor:col,fillOpacity:.2,interactive:false}).addTo(g)}
+   L.polyline(cellEdge(st.R[80]),{color:col,weight:k===hzSel?1.6:.8,opacity:k===hzSel?.9:.4,interactive:false}).addTo(g)}
+  else if(st.r80!=null)L.circle([st.la,st.lo],{radius:st.r80*1000,color:col,weight:1,opacity:.6,fillColor:col,fillOpacity:k===hzSel?.13:.04,dashArray:'4 4',interactive:false}).addTo(g)});
+ L.polyline(pp.line||[pp.cur,...pp.steps.map(x=>[x.la,x.lo])],{color:col,weight:2.5,opacity:.9,dashArray:'8 6'}).addTo(g);
  pp.steps.filter(x=>x.k%24===0).forEach(x=>{L.circleMarker([x.la,x.lo],{radius:5,color:'#fff',weight:1.5,fillColor:col,fillOpacity:1}).addTo(g).bindTooltip('+'+x.k+'h',{permanent:true,direction:'right',className:'hl',offset:[6,0]})});
  return g.addTo(m)}
-function pathBounds(pp){const b=[pp.cur];pp.steps.forEach(x=>{const d=x.r80/111;b.push([x.la-d,x.lo-d],[x.la+d,x.lo+d])});return b}
-function pathText(pp){if(!pp)return'相似的歷史情境不足，無法推算路徑。';
- const st=pp.steps[pp.steps.length-1];
- return`從${pp.atSea?'最後船位':'出港'}（${tpe(pp.t0)}）起算 ${st.k} 小時；依 ${pp.n} 個相似的歷史情境（本艦 ${pp.nSelf} 次、同分局 ${pp.n-pp.nSelf} 次）。${st.k}h 後：${pp.dest.map(([k,v])=>esc(k)+' '+Math.round(v*100)+'%').join('、')}。`}
+function pathBounds(pp){const b=[pp.cur];pp.steps.forEach(x=>{if(x.R)x.R[80].forEach(([i,j])=>b.push([i*.2,j*.2]));const d=(x.R?0:x.r80||0)/111;b.push([x.la-d,x.lo-d],[x.la+d,x.lo+d])});return b}
+function pathOf(h){
+ if(PCACHE['r'+h]!==undefined)return PCACHE['r'+h];
+ const r=LT.routes&&LT.routes[h],p=LT.positions[h]||OTH[h];
+ if(!r||!(r.path||[]).length||!p)return PCACHE['r'+h]=(SHIP[h]?predictPath(h):null);
+ const st=r.step||3,cur=[p.lat,p.lon],steps=[];
+ for(let k=st;k<=72;k+=st){const pt=r.path[Math.round(k/st)];if(!pt)break;const o={k,la:pt[0],lo:pt[1]};const S=(r.samples||{})[k];
+  if(S&&S.length){o.R=cellsOf(S,k,(r.bw||{})[k]);o.r50=o.R.r50;o.r80=o.R.r80;o.S=S}steps.push(o)}
+ const last=[...steps].reverse().find(x=>x.S);const dest={};
+ if(last){const tw=last.S.reduce((m,q)=>m+(q[2]||1),0);last.S.forEach(q=>{const g=region(q[0],q[1]);const k=g.r==='其他'?'關切海域外':g.r;dest[k]=(dest[k]||0)+(q[2]||1)/tw})}
+ const dep=p.dep?ageH(p.dep,r.from_t||LT.data_end):0;
+ return PCACHE['r'+h]={src:'model',grp:OTH[h]?OTH[h].group:'ccg',atSea:true,cur,t0:r.from_t||p.t,n:r.n,neff:r.neff,nSelf:null,steps,line:[cur,...r.path.slice(1)],dest:Object.entries(dest).filter(z=>z[1]>=.01).sort((a,b)=>b[1]-a[1]).slice(0,4),
+  p_tw24:r.p_tw24,eta_tw24:r.eta_tw24,already_tw24:r.already_tw24||p.zone===Z24,p_median:r.p_median,eta_median:r.eta_median,already_median:r.already_median||p.zone===Z24||(p.areas||[]).includes('中線以東'),fromDep:p.kind==='港口停靠',sea24:dep>=24,analogs:r.analogs||[]}}
+function pathText(pp){if(!pp)return'相似的過去航次不足，無法推算路徑。';
+ const st=pp.steps[pp.steps.length-1];const pc=v=>Math.round((v||0)*100)+'%';
+ const P_=(p,eta,al,altx)=>al?'（'+altx+'）':(p||0)<.01?'低於 1%':pc(p)+(eta!=null?'（約 '+Math.round(eta)+' 小時後）':'');
+ if(pp.src==='model'){const ev=(pp.grp&&pp.grp!=='ccg'?(LT.others_eval||{})[pp.grp]?.route?.pos:LT.route_eval?.pos)||{};const e=k=>ev[(pp.sea24?'24_':'0_')+k];const a=e(24),b=e(72);
+  return`從${pp.fromDep?'出港':'最後船位'}（${tpe(pp.t0)}）起算；依 ${pp.n||'—'} 個相似的過去航次推算（有效約 ${pp.neff??'—'} 個${pp.neff!=null&&pp.neff<3?'，<b style="color:'+C.md+'">依據偏少，僅供參考</b>':''}）。72 小時後可能在：${pp.dest.map(([k,v])=>esc(k)+' '+pc(v)).join('、')}。`+
+   `72 小時內進入台灣 24 浬 ${P_(pp.p_tw24,pp.eta_tw24,pp.already_tw24,'目前已在 24 浬內')}、跨越海峽中線 ${P_(pp.p_median,pp.eta_median,pp.already_median,'目前已在中線以東')}。`+
+   (a?` 回測（${pp.grp&&pp.grp!=='ccg'?(GRP[pp.grp]||['',''])[1]+'，':''}${pp.sea24?'出海 24 小時後':'剛出港時'}預測）：24 小時後位置誤差中位 ${a.err} 公里（假設停在原地 ${a.base}）${b?'、72 小時後 '+b.err+' 公里（'+b.base+'）':''}；80% 範圍實際命中 ${pc(a.c80)}${b?'／'+pc(b.c80):''}。`:'')}
+ return`從${pp.atSea?'最後船位':'出港'}（${tpe(pp.t0)}）起算 ${st.k} 小時；依 ${pp.n} 個相似的歷史情境（本艦 ${pp.nSelf} 次、同分局 ${pp.n-pp.nSelf} 次）。${st.k}h 後：${pp.dest.map(([k,v])=>esc(k)+' '+Math.round(v*100)+'%').join('、')}。回測（最近一年 494 次）：24／48／72 小時後位置誤差中位 24／41／48 公里，假設停在原地是 24／44／56 公里；80% 圈實際命中 80%／82%／80%。公開資料已延遲約 3 天，+72h 大約就是現在。`}
 
 /* ---------- data ---------- */
+let OTH={},SEQ=null,CHECKED='',LVIEW=null;
+const GRP={ccg:['●','海警船'],research:['▲','科研船'],militia:['◆','民兵船']};
+/* 完整分析的紀錄：有更新的最後一筆 AIS 船位（pos_*）時以它為目前位置 */
+const eff=p=>p&&p.pos_ll&&p.pos_t>(p.t||'')?Object.assign({},p,{lat:p.pos_ll[0],lon:p.pos_ll[1],t:p.pos_t,zone:p.pos_zone,areas:p.pos_zone===p.zone?p.areas:[],kind:'最後船位'}):p;
+function liveFrom(l){l=l||{};const P_={};for(const[h,p]of Object.entries(l.positions||{}))P_[h]=eff(p);return{positions:P_,data_end:(l.data_end||'').slice(0,16),updated:l.updated||'',others:l.others||{},routes:l.routes||{},route_eval:l.route_eval||null,others_eval:l.others_eval||null}}
 async function load(){
- const [ix,lt,al,md,nm,land]=await Promise.all([fetch('index.html').then(r=>r.text()),fetch('live/latest.json').then(r=>r.json()),fetch('live/alerts.json').then(r=>r.json()),fetch('live/model.json').then(r=>r.json()).catch(()=>null),fetch('gis/tw_nm.geojson').then(r=>r.json()).catch(()=>null),fetch('gis/land.geojson').then(r=>r.json())]);
+ const [ix,lt,al,md,nm,land]=await Promise.all([fetch('index.html').then(r=>r.text()),fetch('live/latest.json',{cache:'no-cache'}).then(r=>r.json()),fetch('live/alerts.json',{cache:'no-cache'}).then(r=>r.json()),fetch('live/model.json').then(r=>r.json()).catch(()=>null),fetch('gis/tw_nm.geojson').then(r=>r.json()).catch(()=>null),fetch('gis/land.geojson').then(r=>r.json())]);
  const s=ix.indexOf('const DATA=');const b=ix.indexOf('{',s);const e=ix.indexOf(';\nconst ',b);D=JSON.parse(ix.slice(b,e));
- LT=lt;ALD=(Array.isArray(al)?al:[al]).slice().sort((a,b)=>a.updated<b.updated?1:-1)[0]||{items:[]};MODEL=md;NM=nm;LAND=land;(D.rv||[]).forEach((r,i)=>RVI[r.name]=i);
+ LT=liveFrom(lt);ALD=(Array.isArray(al)?al:[al]).slice().sort((a,b)=>a.updated<b.updated?1:-1)[0]||{items:[]};MODEL=md;NM=nm;LAND=land;OTH={};(D.rv||[]).forEach((r,i)=>RVI[r.name]=i);
  D.ships.forEach(x=>SHIP[x.hull]=x);
- // points per hull
  D.byHull={};D.points.forEach(p=>{(D.byHull[p[3]]=D.byHull[p[3]]||[]).push(p)});
  D.pend=D.points.reduce((m,p)=>p[4]>m?p[4]:m,'');
  buildLive();
 }
+/* 最後一次收到 AIS 的時間：完整分析的紀錄 t 是最後一個事件（停靠／滯留）的時間，src_t 才是最後一筆 AIS */
+const lastAis=p=>p&&p.src_t&&(!p.t||p.src_t>p.t)?p.src_t.slice(0,16):p&&p.t;
+/* 資料最新時間：所有船最後一筆 AIS 的最大值（完整分析的 data_end 固定寫當天 23:59，不能拿來算中斷時數） */
+function refOf(l){let m='';for(const p of [...Object.values(l.positions),...Object.values(l.others)]){const t=lastAis(p);if(t&&t>m)m=t}return m&&(!l.data_end||m<l.data_end)?m:l.data_end}
+const ageH=(t,ref)=>t&&ref?(Date.parse(ref.slice(0,16)+':00Z')-Date.parse(String(t).slice(0,16)+':00Z'))/36e5:0;
+const hTxt=h=>h<48?Math.round(h)+' 小時':(h/24).toFixed(1)+' 天';
+const npTxt=x=>`已出港 ${x.p.dep?hTxt(ageH(x.p.dep,LIVE.ref)):'—'}・無海上船位`;
+const whereTxt=x=>x.atSea?(x.reg.r==='其他'?x.reg.sub:x.reg.r)+(x.reg.sub&&x.reg.r!=='其他'?'（'+x.reg.sub+'）':''):npTxt(x);
 function buildLive(){
- const lv={},why={};(ALD.items||[]).forEach(it=>{lv[it.hull]=Math.max(lv[it.hull]||0,it.level);(why[it.hull]=why[it.hull]||[]).push(it)});
- const ships=[];
- for(const[h,p]of Object.entries(LT.positions)){
-  if(p.state!=='出航')continue;
-  const atSea=p.kind==='海上滯留';const s=SHIP[h]||{};
-  let reg={r:'出港後尚無海上船位',sub:null};if(atSea)reg=region(p.lat,p.lon,p.zone);
-  let level=lv[h]||0;if(atSea&&isConcern(reg.r)&&!level)level=1;
-  ships.push({h,p,atSea,reg,level,why:why[h]||[],name:s.cname||'',ju:s.ju||'',fen:s.fenju||''});
- }
- LIVE={ships,ref:LT.data_end?LT.data_end.slice(0,16):''};
+ const lv={},why={};(ALD.items||[]).forEach(it=>{const k=String(it.hull);lv[k]=Math.max(lv[k]||0,it.level);(why[k]=why[k]||[]).push(it)});
+ Object.values(why).forEach(l=>l.sort((a,b)=>b.level-a.level));
+ const ships=[],stopped=[],de=refOf(LT);
+ const add=(h,p,grp,name,ju,fen)=>{if(!p||p.state!=='出航')return;const age=Math.max(0,ageH(lastAis(p),de));
+  if(age>=7*24){stopped.push({h,p,grp,name,age});return}
+  const atSea=p.lat!=null&&p.kind!=='港口停靠';const dark=atSea&&age>=24;      // 公開資料只有停靠與滯留事件：最後船位比資料截止早 24 小時以上，不當成目前位置
+  let reg={r:'無海上船位',sub:null};if(atSea)reg=region(p.lat,p.lon,p.zone);
+  let level=lv[h]||0;const con=atSea&&isConcern(reg.r);if(con&&!level)level=1;
+  ships.push({h,p,atSea,dark,age,reg,con,level,why:why[h]||[],name,ju,fen,grp})};
+ for(const[h,p]of Object.entries(LT.positions)){const s=SHIP[h]||{};add(h,p,'ccg',s.cname||'',s.ju||'',s.fenju||'')}
+ for(const[m,o]of Object.entries(OTH))add(m,o,o.group==='research'?'research':'militia',o.name||m,o.group_text||'','');
+ LIVE={ships,stopped,ref:de};
 }
+function hdr(){const a=(location.hash.slice(1)||'live').split('/')[0];if(a!=='live'){$('#hdr-right').innerHTML=`歷史資料至 <span class="mono" style="color:#e6edf3">${tpe(D.pend).slice(0,10)}</span>・${D.ships.length} 個舷號`;return}
+ const d=(Date.now()-Date.parse(LT.data_end+':00Z'))/864e5,c=d>5?C.hi:C.md;
+ $('#hdr-right').innerHTML=`<span style="color:${c}">●</span> 船位資料至 <span class="mono" style="color:#e6edf3">${tpe(LT.data_end)}</span>（台北）・<b style="color:${c}">距今 ${d.toFixed(1)} 天</b><br>非即時：公開來源本身約延遲 3 天・網站更新 ${tpe(LT.updated)}`}
 
 /* ---------- LIVE view ---------- */
+const FOLD={nptw:true};
 function liveView(){
- const S=LIVE.ships,con=S.filter(x=>x.atSea&&isConcern(x.reg.r)),oth=S.filter(x=>x.atSea&&!isConcern(x.reg.r)),nopos=S.filter(x=>!x.atSea);
- const cnt=l=>con.filter(x=>x.level===l).length;
+ const S=LIVE.ships,con=S.filter(x=>x.con),oth=S.filter(x=>x.atSea&&!x.con),nopos=S.filter(x=>!x.atSea);
+ const by=l=>S.filter(x=>x.level===l).sort((a,b)=>(b.con-a.con)||(b.atSea-a.atSea)||a.h.localeCompare(b.h,undefined,{numeric:true}));const L3=by(3),L2=by(2),L1=by(1);
  const byReg={};con.forEach(x=>(byReg[x.reg.r]=byReg[x.reg.r]||[]).push(x));
  const othReg={};oth.forEach(x=>{const k=x.reg.r==='其他'?x.reg.sub:x.reg.r;(othReg[k]=othReg[k]||[]).push(x)});
- const othAlert=oth.filter(x=>x.level>=2).sort((a,b)=>b.level-a.level);
- const npTw=nopos.filter(x=>(x.p.pred?.top||[]).some(([z,q])=>/台灣|釣魚台/.test(z)&&q>=0.2));
+ const npTw=nopos.filter(x=>x.level<2&&(x.p.pred?.top||[]).some(([z,q])=>/台灣|釣魚台/.test(z)&&q>=0.2));
+ const dark=S.filter(x=>x.dark).sort((a,b)=>b.con-a.con||a.age-b.age),cd=con.filter(x=>x.dark).length;
+ const tn=a=>['ccg','research','militia'].map(g=>[g,a.filter(x=>x.grp===g).length]).filter(x=>x[1]).map(([g,n])=>GRP[g][1].replace('船','')+' '+n).join('・');
  // narrative
- const hi=con.filter(x=>x.level===3),md=con.filter(x=>x.level===2);
+ const nm=x=>x.grp==='ccg'?x.h:esc(x.name||x.h);
  const regTxt=CONCERN.filter(r=>byReg[r]).map(r=>`${short(r)} ${byReg[r].length}`).join('、');
- const pat=con.filter(x=>x.reg.r.includes('偵巡區')).length;
+ const pat=con.filter(x=>x.reg.r.includes('偵巡區')).length;const sk=con.filter(x=>x.reg.sub==='釣魚台周邊').length;
  const othTop=Object.entries(othReg).sort((a,b)=>b[1].length-a[1].length).slice(0,3).map(([k,v])=>`${k.replace(/\(.*\)/,'')} ${v.length}`).join('、');
- let nar=`台灣周邊關切海域目前有海警船 <b class="mono">${con.length}</b> 艘${con.length?`（${regTxt}）`:''}，其中六大偵巡區 <b class="mono">${pat}</b> 艘。`;
- nar+=hi.length?`<span style="color:${C.hi}">高威脅 ${hi.length} 艘</span>：${hi.map(x=>`${x.h} 在${short(x.reg.r)}（${esc(x.why[0]?.kind||'')}）`).join('、')}。`:'目前沒有高威脅船艦。';
- nar+=md.length?`中威脅 ${md.length} 艘：${md.map(x=>`${x.h}（${short(x.reg.r)}・${esc(x.why[0]?.kind||'')}）`).join('、')}。`:'';
- nar+=` 全部出海中 <b class="mono">${S.length}</b> 艘：有海上船位 ${con.length+oth.length} 艘，關切海域外以 ${othTop||'—'} 最多；另 ${nopos.length} 艘已出港但公開資料尚無海上船位${npTw.length?`，其中 ${npTw.length} 艘出港時預測可能前往台灣周邊或釣魚台（${npTw.slice(0,6).map(x=>x.h).join('、')}${npTw.length>6?'…':''}）`:''}。`;
- nar+=othAlert.length?` 關切海域外有中威脅以上告警 ${othAlert.length} 艘（多為${[...new Set(othAlert.map(x=>x.why[0]?.kind))].slice(0,2).join('、')}）。`:'';
- // counters
- const counter=(l,n)=>`<div class="card" style="flex:1 1 200px;padding:16px 20px;border-color:${LVC[l]}44;background:linear-gradient(180deg,${LVC[l]}14,var(--card) 70%)">
+ const few=(a,n=8)=>a.slice(0,n).map(x=>`${nm(x)}（${esc(short(whereTxt(x)))}・${esc(x.why[0]?.kind||'')}）`).join('、')+(a.length>n?'…等':'');
+ const cn=con.filter(x=>!x.dark),co=con.filter(x=>x.dark);let nar=`截至 ${tpe(LIVE.ref)}，台灣周邊關切海域有海警船 <b class="mono">${cn.length}</b> 艘${cn.length?`（${CONCERN.filter(r=>cn.some(x=>x.reg.r===r)).map(r=>short(r)+' '+cn.filter(x=>x.reg.r===r).length).join('、')}）`:''}${co.length?`；另有 ${co.length} 艘最後出現在區內、之後超過 24 小時沒有新船位：${co.map(x=>`${x.h}（${short(x.reg.r)}，${hTxt(x.age)}前）`).join('、')}`:''}。`;
+ nar+=L3.length?`<span style="color:${C.hi}">高威脅 ${L3.length} 艘</span>：${few(L3)}。`:'目前沒有高威脅船艦。';
+ nar+=L2.length?`中威脅 ${L2.length} 艘：${few(L2,6)}。`:'';
+ nar+=dark.length?` <span style="color:${C.md}">最後船位超過 24 小時 ${dark.length} 艘</span>（地圖以「?」標示最後位置）。`:'';
+ nar+=` 全部出海中 <b class="mono">${S.length}</b> 艘（${tn(S)}）：關切海域外 ${oth.length} 艘${othTop?`，以 ${othTop} 最多`:''}${nopos.length?`；${nopos.length} 艘已出港，但公開資料還沒有海上船位`:''}${npTw.length?`，其中 ${npTw.length} 艘出港時預測可能前往台灣周邊或釣魚台（${npTw.slice(0,6).map(nm).join('、')}${npTw.length>6?'…':''}）`:''}。`;
+ nar+=LIVE.stopped.length?` AIS 停發超過 7 天（不計入以上數字）${LIVE.stopped.length} 艘。`:'';
+ const counter=(l,a)=>`<div class="card" style="flex:1 1 200px;padding:16px 20px;border-color:${LVC[l]}44;background:linear-gradient(180deg,${LVC[l]}14,var(--card) 70%)">
 <div style="color:${LVC[l]};font-weight:700;font-size:15px">${LVN[l]}</div>
-<div class="mono" style="font-size:44px;font-weight:600;line-height:1.1;margin:4px 0">${n}<span style="font-size:16px;color:var(--muted);margin-left:6px;font-family:Noto Sans TC">艘</span></div>
+<div class="mono" style="font-size:44px;font-weight:600;line-height:1.1;margin:4px 0">${a.length}<span style="font-size:16px;color:var(--muted);margin-left:6px;font-family:inherit">艘</span></div>
+<div style="font-size:13px;margin-bottom:2px">其中關切海域內 <b class="mono">${a.filter(x=>x.con).length}</b> 艘</div>
 <div class="muted" style="font-size:12.5px">${l===3?'立即處置：通報、派艦伴隨監控':l===2?'密切監控：持續追蹤、預置兵力':'持續觀察：例行監控'}</div></div>`;
- // tiles
  const tiles=CONCERN.map(r=>{const v=byReg[r]||[];const m=Math.max(0,...v.map(x=>x.level));const edge=m===3?C.hi:m===2?C.md:v.length?C.lo:'#1c2c3c';
+  const ln=(g)=>{const k=v.filter(x=>x.grp===g);return`<div style="display:flex;justify-content:space-between;font-size:13px;${k.length?'':'color:#4d6275'}"><span>${GRP[g][0]} ${GRP[g][1]}</span><span class="mono">${k.length||'—'}</span></div>`};
   const dots=[3,2,1].map(l=>{const n=v.filter(x=>x.level===l).length;return n?`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><span style="width:8px;height:8px;border-radius:50%;background:${LVC[l]}"></span><span class="mono">${n}</span></span>`:''}).join('');
-  const peng=v.filter(x=>x.reg.sub==='澎湖').length;
-  return`<div class="tile" style="border-top:3px solid ${edge}"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px">${r}</b><span class="mono" style="font-size:26px;font-weight:600;line-height:1;${v.length?'':'color:#4d6275'}">${v.length}</span></div>
-<div style="display:flex;justify-content:space-between;font-size:13px"><span>● 海警船</span><span class="mono">${v.length||'—'}</span></div>
-<div style="display:flex;justify-content:space-between;font-size:13px;color:#4d6275"><span>▲ 科研船</span><span>—</span></div>
-<div style="display:flex;justify-content:space-between;font-size:13px;color:#4d6275"><span>◆ 民兵船</span><span>—</span></div>
-<div class="muted" style="font-size:12px;min-height:18px;display:flex;justify-content:space-between"><span>${dots}</span><span>${peng?'其中澎湖 '+peng:''}</span></div>
-${v.length?`<div style="font-size:12px" class="mono">${v.map(x=>`<a href="#live/${x.h}">${x.h}</a>`).join('　')}</div>`:''}</div>`}).join('');
- const othChips=Object.entries(othReg).sort((a,b)=>b[1].length-a[1].length).map(([k,v])=>`<span class="chip static">${esc(k)} <b class="mono">${v.length}</b></span>`).join('')+`<span class="chip static">出港後尚無海上船位 <b class="mono">${nopos.length}</b></span>`;
- // list
- const row=x=>{const c=LVC[x.level]||'#4d6275';const w=x.why[0];
+  const peng=v.filter(x=>x.reg.sub==='澎湖').length,skn=v.filter(x=>x.reg.sub==='釣魚台周邊').length;const dk=v.filter(x=>x.dark).length;
+  return`<div class="tile${v.length?'':' z0'}" style="border-top:3px solid ${edge}"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px"${r===NEAR?' title="台灣本島 24 浬內、不在六大偵巡區內的海面"':''}>${r===NEAR?'本島近岸<span class="muted" style="font-size:11px;font-weight:400">（24 浬內）</span>':r}</b><span class="mono" style="font-size:26px;font-weight:600;line-height:1;${v.length?'':'color:#4d6275'}">${v.length-dk}</span></div>
+<div class="muted" style="font-size:12px;min-height:18px;display:flex;justify-content:space-between"><span>${dots}</span><span>${[peng?'澎湖 '+peng:'',skn?'釣魚台周邊 '+skn:'',dk?'?最後出現 '+dk:''].filter(Boolean).join('・')}</span></div>
+${v.length?`<div style="font-size:12px" class="mono">${v.map(x=>`<a href="#live/${x.h}">${nm(x)}</a>`).join('　')}</div>`:''}</div>`}).join('');
+ const othChips=Object.entries(othReg).sort((a,b)=>b[1].length-a[1].length).map(([k,v])=>`<span class="chip static">${esc(k)} <b class="mono">${v.length}</b></span>`).join('')+(nopos.length?`<span class="chip static">出港後無海上船位 <b class="mono">${nopos.length}</b></span>`:'')+(LIVE.stopped.length?`<span class="chip static">AIS 停發 <b class="mono">${LIVE.stopped.length}</b></span>`:'');
+ const row=x=>{const c=LVC[x.level]||'#4d6275';const w=x.why[0];const rt=(LT.routes||{})[x.h],tw=rt&&x.p.zone!==Z24&&rt.p_tw24>=.05?Math.round(rt.p_tw24*100):0;
   return`<div class="shiprow" data-h="${x.h}"><div style="align-self:stretch;background:${c};border-radius:2px"></div>
-<div><div class="mono" style="font-size:19px;font-weight:600;line-height:1.2">${x.h}</div><div class="muted" style="font-size:11px">${esc(x.name||'海警船')}</div></div>
-<div style="min-width:0"><div style="font-weight:500">${esc(w?w.kind:'在關切海域內・無異常')}</div><div class="muted" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)}${x.reg.sub==='澎湖'?'（澎湖）':''}・最後船位 ${tpe(x.p.t)}</div></div>
-<div style="text-align:right"><div class="mono" style="font-size:13px">${ago(x.p.t,LIVE.ref)}</div><div class="muted" style="font-size:11px">距資料截止</div></div></div>`};
- const grp=(l,arr,title,sub)=>arr.length?`<div style="margin-top:6px"><div style="display:flex;align-items:baseline;gap:10px;padding:8px 0"><span style="width:10px;height:10px;border-radius:50%;background:${LVC[l]||'#4d6275'};display:inline-block"></span><b style="font-size:15px;color:${LVC[l]||'#b9c8d6'}">${title} ${arr.length} 艘</b><span class="muted" style="font-size:12.5px">${sub}</span></div>${arr.map(row).join('')}</div>`:'';
- const list=grp(3,con.filter(x=>x.level===3),'高威脅','立即處置')+grp(2,con.filter(x=>x.level===2),'中威脅','密切監控')+grp(1,con.filter(x=>x.level===1),'低威脅','在關切海域內')+
-  (con.length?'':'<div class="empty">關切海域內目前沒有海警船的海上船位。</div>')+
-  grp(0,othAlert,'關切海域外・有告警','參考')+
-  (npTw.length?`<div style="margin-top:6px"><div style="padding:8px 0"><b style="font-size:15px;color:#b9c8d6">已出港・預測可能來台灣周邊 ${npTw.length} 艘</b> <span class="muted" style="font-size:12.5px">尚無海上船位</span></div>${npTw.map(x=>`<div class="shiprow" data-h="${x.h}"><div style="align-self:stretch;background:#4d6275;border-radius:2px"></div><div><div class="mono" style="font-size:17px;font-weight:600">${x.h}</div><div class="muted" style="font-size:11px">${esc(x.name||'海警船')}</div></div><div style="min-width:0"><div>${esc(x.p.port||'')} 出港 ${tpe(x.p.dep)}</div><div class="muted" style="font-size:12.5px">預測：${(x.p.pred?.top||[]).map(([z,q])=>esc(z)+' '+Math.round(q*100)+'%').join('、')}</div></div><div></div></div>`).join('')}</div>`:'');
- $('#view').innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">
-<div class="notice"><b>公開版說明</b>：船位來自 GFW 公開 AIS 事件，約延遲 72 小時，只有海警船；科研船、民兵船的即時船位只在離線版提供（民兵船屬漁船，公開版不揭露）。威脅等級暫以每日比對的告警等級對應（3 高、2 中、1 低；在關切海域內無告警＝低）。</div>
+<div><div class="mono" style="font-size:${x.grp==='ccg'?19:14}px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.grp==='ccg'?x.h:esc(x.name||x.h)}</div><div class="muted" style="font-size:11px">${GRP[x.grp][0]} ${x.grp==='ccg'?esc(x.name||'海警船'):GRP[x.grp][1]+' '+x.h}</div></div>
+<div style="min-width:0"><div style="font-weight:500">${esc(w?w.kind:x.con?'在關切海域內・無異常':'無告警')}${w&&x.why.length>1?` <span class="muted" style="font-weight:400;font-size:12px">等 ${x.why.length} 項</span>`:''}${x.dark?' <span style="color:'+C.md+'">?最後船位 '+hTxt(x.age)+'前</span>':''}</div><div class="muted" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.con?'<b style="color:#d5e0ea">'+esc(whereTxt(x))+'</b>':esc(whereTxt(x))}・${x.atSea?'最後船位 '+tpe(x.p.t):esc(PZN(x.p.port))+' 出港 '+tpe(x.p.dep)}${tw?`・<span style="color:${C.md}">72h 進 24 浬 ${tw}%</span>`:''}</div></div>
+<div style="text-align:right"><div class="mono" style="font-size:13px">${ago(lastAis(x.p),LIVE.ref)}</div><div class="muted" style="font-size:11px">距資料截止</div></div></div>`};
+ const hd=(l,n,title,sub)=>`<div style="display:flex;align-items:baseline;gap:10px;padding:8px 0"><span style="width:10px;height:10px;border-radius:50%;background:${LVC[l]||'#4d6275'};display:inline-block"></span><b style="font-size:15px;color:${LVC[l]||'#b9c8d6'}">${title} ${n} 艘</b><span class="muted" style="font-size:12.5px">${sub}</span></div>`;
+ const grp=(l,arr,title,sub)=>arr.length?`<div style="margin-top:6px">${hd(l,arr.length,title,sub+'・關切海域內的排前面')}${arr.map(row).join('')}</div>`:'';
+ const fold=(id,arr,title,sub,body)=>arr.length?`<details class="fold" data-fold="${id}"${FOLD[id]?' open':''} style="margin-top:6px"><summary style="padding:8px 0"><b style="font-size:15px;color:#b9c8d6">${title} ${arr.length} 艘</b> <span class="muted" style="font-size:12.5px">${sub}</span></summary>${body||arr.map(row).join('')}</details>`:'';
+ const l1c=L1.filter(x=>x.con),l1o=L1.filter(x=>!x.con);
+ const list=grp(3,L3,'高威脅','立即處置')+grp(2,L2,'中威脅','密切監控')+(l1c.length?`<div style="margin-top:6px">${hd(1,l1c.length,'低威脅','在關切海域內，持續觀察')}${l1c.map(row).join('')}</div>`:'')+
+  (S.some(x=>x.level)?'':'<div class="empty">目前沒有需要處置的船艦。</div>')+fold('l1o',l1o,'低威脅・關切海域外','例行監控')+fold('dark',dark,'最後船位超過 24 小時','不當成目前位置（與上面各等級重複列出）')+
+  fold('nptw',npTw,'無海上船位・預測可能來台灣周邊','依出港時預測',npTw.map(x=>`<div class="shiprow" data-h="${x.h}"><div style="align-self:stretch;background:#4d6275;border-radius:2px"></div><div><div class="mono" style="font-size:17px;font-weight:600">${nm(x)}</div><div class="muted" style="font-size:11px">${GRP[x.grp][0]} ${esc(x.grp==='ccg'?(x.name||'海警船'):GRP[x.grp][1])}</div></div><div style="min-width:0"><div>${esc(PZN(x.p.port))} 出港 ${tpe(x.p.dep)}（${hTxt(ageH(x.p.dep,LIVE.ref))}前）</div><div class="muted" style="font-size:12.5px">預測：${(x.p.pred?.top||[]).map(([z,q])=>esc(z)+' '+Math.round(q*100)+'%').join('、')}</div></div><div></div></div>`).join(''));
+ $('#view').innerHTML=`<div class="lv" style="display:flex;flex-direction:column;gap:18px">
+<div class="notice"><b>公開版說明</b>：船位來自 Global Fishing Watch 公開 AIS 事件，本身約延遲 3 天，不是即時資料；只有海警船。民兵船屬漁船，公開版不揭露。威脅等級取自每日比對的告警（在關切海域內沒有告警＝低），只供參考。</div>
 <div class="row">
 <div class="card" style="flex:1.3 1 280px;padding:16px 20px;display:flex;flex-direction:column;justify-content:center">
-<div class="lbl">台灣周邊關切海域・有海上船位的海警船</div>
-<div style="display:flex;align-items:baseline;gap:10px;margin:2px 0 4px"><span class="mono" style="font-size:56px;font-weight:600;line-height:1.05">${con.length}</span><span style="font-size:16px">艘</span></div>
-<div class="muted" style="font-size:13px">全部出海中 ${S.length} 艘：關切海域外 ${oth.length} 艘、出港後尚無船位 ${nopos.length} 艘</div></div>
-${counter(3,cnt(3))}${counter(2,cnt(2))}${counter(1,cnt(1))}</div>
-<section class="card" style="padding:18px 20px">
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px"><h2>當前態勢</h2><span class="muted" style="font-size:12px">依最新資料自動產生</span></div>
+<div class="lbl">台灣周邊關切海域・海警船</div>
+<div style="display:flex;align-items:baseline;gap:10px;margin:2px 0 4px"><span class="mono" style="font-size:56px;font-weight:600;line-height:1.05">${con.length-cd}</span><span style="font-size:16px">艘</span></div>
+${cd?`<div style="font-size:13px;color:${C.md}">另有 ${cd} 艘最後出現在區內（超過 24 小時前）</div>`:''}<div class="muted" style="font-size:13px">全部出海中 ${S.length} 艘＝關切海域內 ${con.length}＋關切海域外 ${oth.length}＋公開資料無海上船位 ${nopos.length}<br>只有 ${S.length-nopos.length} 艘（${Math.round((S.length-nopos.length)/Math.max(1,S.length)*100)}%）查得到海上船位</div></div>
+${counter(3,L3)}${counter(2,L2)}${counter(1,L1)}</div>
+<section class="card lv-sit" style="padding:18px 20px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px"><h2>當前態勢</h2><span class="muted" style="font-size:12px">依最新公開資料自動產生・每 6 小時更新</span></div>
 <p style="margin:10px 0 6px;font-size:15.5px;line-height:1.85;color:#d5e0ea">${nar}</p>
 <div class="lbl" style="margin:14px 0 8px">關切海域・各區艘數</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">${tiles}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:10px">${tiles}</div><div class="z0n muted" style="font-size:12.5px;margin-top:8px">沒有船艦的海域：${CONCERN.filter(r=>!byReg[r]).map(short).join('、')||'無'}</div>
 <div class="lbl" style="margin:16px 0 8px">其他海域</div><div style="display:flex;flex-wrap:wrap;gap:8px">${othChips}</div></section>
-<div class="row" style="align-items:flex-start">
-<section class="card" style="flex:1 1 600px;min-width:0;padding:14px">
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 10px"><h2>即時圖台</h2>
-<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip static on">● 海警船</span><span class="chip static" title="公開版無資料">▲ 科研船（離線版）</span><span class="chip static" title="公開版無資料">◆ 民兵船（離線版）</span></div></div>
+<div class="row lv-main" style="align-items:flex-start">
+<section class="card lv-map" style="flex:1 1 600px;min-width:0;padding:14px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 10px"><h2>最新船位圖台</h2>
+<span class="muted" style="font-size:12.5px">海警船 ${S.filter(x=>x.atSea).length} 艘</span></div>
 <div id="lm" class="lmap" style="height:640px"></div>
-<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 2px 0;font-size:12px" class="muted"><span>可拖曳、縮放；顯示全部有海上船位的海警船</span><span>顏色＝威脅：<span style="color:${C.hi}">高</span>・<span style="color:${C.md}">中</span>・<span style="color:${C.lo}">低</span>・<span style="color:#6f8598">關切海域外</span></span><span>線條＝近期航跡</span><span><span style="color:${C.hi}">━</span> 12 浬</span><span><span style="color:${C.md}">━</span> 24 浬</span><span>┄ 偵巡區・海峽中線</span><span>點船：72 小時預測路徑</span></div></section>
-<section class="card" style="flex:1 1 440px;min-width:0;padding:14px 18px 18px">
-<div style="display:flex;justify-content:space-between;align-items:baseline"><h2>需要處置的船艦</h2><span class="muted" style="font-size:12px">點一下看該船預測</span></div>${list}</section></div></div>`;
+<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 2px 0;font-size:12px" class="muted"><span>可拖曳、縮放</span><span>● 海警船　? 最後船位超過 24 小時</span><span>顏色＝威脅：<span style="color:${C.hi}">高</span>・<span style="color:${C.md}">中</span>・<span style="color:${C.lo}">低</span>・<span style="color:#6f8598">關切海域外</span></span><span><span style="color:${C.hi}">━</span> 12 浬</span><span><span style="color:${C.md}">━</span> 24 浬</span><span>點船：72 小時預測</span></div></section>
+<section class="card lv-list" style="flex:1 1 440px;min-width:0;padding:14px 18px 18px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h2>需要處置的船艦</h2><span class="muted" style="font-size:12px">點一下看預測與歷史分析</span></div>${list}</section></div></div>`;
  document.querySelectorAll('[data-h]').forEach(e=>e.addEventListener('click',()=>location.hash='#live/'+e.dataset.h));
+ document.querySelectorAll('[data-fold]').forEach(e=>e.addEventListener('toggle',()=>FOLD[e.dataset.fold]=e.open));
  liveMap(S);
 }
+function shipIcon(x,c){const g=x.grp,sz=x.level>=2?16:13;
+ const shape=g==='research'?`<polygon points="${sz/2},1 ${sz-1},${sz-1} 1,${sz-1}" fill="${c}" stroke="${x.level>=2?'#fff':'#0d1b28'}" stroke-width="1.5"/>`:g==='militia'?`<polygon points="${sz/2},0 ${sz},${sz/2} ${sz/2},${sz} 0,${sz/2}" fill="${c}" stroke="${x.level>=2?'#fff':'#0d1b28'}" stroke-width="1.5"/>`:`<circle cx="${sz/2}" cy="${sz/2}" r="${sz/2-1.5}" fill="${c}" stroke="${x.level>=2?'#fff':'#0d1b28'}" stroke-width="1.5"/>`;
+ const q=x.dark?`<text x="${sz/2}" y="${sz/2+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#0d1b28">?</text>`:'';
+ return L.divIcon({className:'',html:`<svg width="${sz}" height="${sz}" style="overflow:visible;cursor:pointer">${shape}${q}</svg>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})}
 function liveMap(S){
  const m=lmap('lm',{bb:[116.2,124.6,20.2,27.6]});if(!m)return;let pg=null;
- const vis=S.filter(x=>x.atSea).sort((a,b)=>a.level-b.level);
- vis.forEach(x=>{const c=LVC[x.level]||'#6f8598';
-  if((x.p.trk||[]).length)L.polyline([...x.p.trk.map(t=>[t[1],t[2]]),[x.p.lat,x.p.lon]],{color:c,opacity:.5,weight:2,interactive:false}).addTo(m);
-  if(x.level===3)L.circleMarker([x.p.lat,x.p.lon],{radius:16,weight:0,fillColor:c,fillOpacity:.18,interactive:false}).addTo(m);
-  const mk=L.circleMarker([x.p.lat,x.p.lon],{radius:x.level>=2?7:5,color:x.level>=2?'#fff':'#0d1b28',weight:1.5,fillColor:c,fillOpacity:1}).addTo(m);
-  mk.bindTooltip(x.h,{permanent:true,direction:'right',className:'hl',offset:[6,0]});
-  mk.on('click',()=>{if(pg){m.removeLayer(pg);pg=null}const pp=predictPath(x.h);
-   if(pp){pg=drawPath(m,pp,c==='#6f8598'?C.acc:c);m.fitBounds(L.latLngBounds(pathBounds(pp)).pad(.15),{maxZoom:8})}
-   L.popup({maxWidth:300}).setLatLng([x.p.lat,x.p.lon]).setContent(`<b class="mono" style="font-size:16px">${x.h}</b> ${esc(x.name||'海警船')}<br><span style="color:${c}">${LVN[x.level]||'關切海域外'}</span>・${esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)}<br>${esc(x.why[0]?.kind||'')}<div style="margin:6px 0;color:#b9c8d6;font-size:12px">${pp?'虛線＝72 小時最可能路徑，圓圈＝50%／80% 範圍。'+pathText(pp):'相似的歷史情境不足，無法推算 72 小時路徑。'}</div><a href="#live/${x.h}">開啟預測與歷史分析 →</a>`).openOn(m)})});
+ if(LVIEW)m.setView(LVIEW[0],LVIEW[1]);m.on('moveend',()=>{if(MAPS.includes(m))LVIEW=[m.getCenter(),m.getZoom()]});
+ const LY={ccg:L.layerGroup().addTo(m),research:L.layerGroup().addTo(m),militia:L.layerGroup().addTo(m)};
+ /* 去向不明、沒有海上船位的船：同一出港港口合成一個「?」 */
+ const PT={};S.filter(x=>!x.atSea&&x.dark&&x.p.lat!=null).forEach(x=>{const k=x.grp+x.p.lat.toFixed(1)+','+x.p.lon.toFixed(1);(PT[k]=PT[k]||[]).push(x)});
+ Object.values(PT).forEach(l=>{const x=l[0],c=LVC[Math.max(...l.map(z=>z.level))]||'#6f8598';const n1=z=>z.grp==='ccg'?z.h:(z.name||z.h);
+  L.marker([x.p.lat,x.p.lon],{icon:L.divIcon({className:'',html:`<svg width="15" height="15" style="overflow:visible;cursor:pointer"><circle cx="7.5" cy="7.5" r="7" fill="#0d1b28" stroke="${c}" stroke-width="1.6"/><text x="7.5" y="11.5" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">?</text></svg>`,iconSize:[15,15],iconAnchor:[7.5,7.5]})}).addTo(LY[x.grp])
+   .bindTooltip(l.length>1?l.length+' 艘':n1(x),{permanent:true,direction:'right',className:'hl',offset:[8,0]})
+   .bindPopup(`<b>${esc(PZN(x.p.port))||'出港港口'}</b>・出港後 AIS 中斷 ${l.length} 艘<br>`+l.sort((a,b)=>a.age-b.age).map(z=>`<a class="mono" href="#live/${z.h}">${esc(n1(z))}</a> 中斷 ${hTxt(z.age)}`).join('<br>'),{maxHeight:260})});
+ S.filter(x=>x.atSea).sort((a,b)=>a.level-b.level).forEach(x=>{const c=LVC[x.level]||'#6f8598';const g=LY[x.grp];
+  const tr=(x.p.trk||x.p.path||[]).map(t=>[t[1],t[2]]);
+  if(tr.length)L.polyline([...tr.slice(-80),[x.p.lat,x.p.lon]],{color:c,opacity:.5,weight:2,interactive:false,dashArray:x.dark?'4 4':null}).addTo(g);
+  if(x.level===3)L.circleMarker([x.p.lat,x.p.lon],{radius:16,weight:0,fillColor:c,fillOpacity:.18,interactive:false}).addTo(g);
+  const mk=L.marker([x.p.lat,x.p.lon],{icon:shipIcon(x,c)}).addTo(g);
+  mk.bindTooltip(x.grp==='ccg'?x.h:(x.name||x.h),{permanent:true,direction:'right',className:'hl',offset:[8,0]});
+  mk.on('click',()=>{if(pg){m.removeLayer(pg);pg=null}const pp=pathOf(x.h);
+   if(pp){pg=drawPath(m,pp);m.fitBounds(L.latLngBounds(pathBounds(pp)).pad(.15),{maxZoom:8})}
+   L.popup({maxWidth:320}).setLatLng([x.p.lat,x.p.lon]).setContent(`<b class="mono" style="font-size:16px">${esc(x.grp==='ccg'?x.h:x.name||x.h)}</b> ${GRP[x.grp][0]} ${esc(x.grp==='ccg'?(x.name||'海警船'):GRP[x.grp][1])}<br><span style="color:${c}">${LVN[x.level]||'無威脅告警'}</span>・${esc(whereTxt(x))}${x.dark?'・<span style="color:'+C.md+'">最後船位 '+hTxt(x.age)+'前</span>':''}<br>${esc(x.why[0]?.kind||'')}<div style="margin:6px 0;color:#b9c8d6;font-size:12px">${pp?'色塊＝24 小時後可能範圍（淺 80%、深 50%）；外框＝48、72 小時後 80% 範圍；虛線＝中位路徑。'+pathText(pp):'沒有 72 小時預測路徑（相似的過去航次不足）。'}</div><a href="#live/${x.h}">開啟預測與歷史分析 →</a>`).openOn(m)})});
  m.on('popupclose',()=>{if(pg){m.removeLayer(pg);pg=null}});
+ document.querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>{b.classList.toggle('on');const g=LY[b.dataset.lg];b.classList.contains('on')?g.addTo(m):m.removeLayer(g)});
 }
 
 /* ---------- single-ship prediction (live) ---------- */
 function shipPred(h){
- const s=SHIP[h];if(!s){$('#view').innerHTML=`<div class="card empty">找不到 ${esc(h)}。<a href="#live">回到即時動態</a></div>`;return}
- const x=LIVE.ships.find(v=>v.h===h);const p=x?x.p:(LT.positions[h]||{});
- const pred=p.pred||{};const top=pred.top||[];const pp=x?predictPath(h):null;
- const lvl=x?x.level:0;const c=LVC[lvl]||'#6f8598';const pc=c==='#6f8598'?C.acc:c;
+ const s=SHIP[h];if(!s){$('#view').innerHTML=`<div class="card empty">找不到 ${esc(h)}。<a href="#live">回到最新公開動態</a></div>`;return}
+ const x=LIVE.ships.find(v=>v.h===h);const p=x?x.p:(LT.positions[h]||OTH[h]||{});const gk=s.grp||'ccg';
+ const pred=p.pred||{};const top=pred.top||[];const depH=p.dep?ageH(p.dep,LIVE.ref):0;const pp=x&&(x.atSea||depH<72)?pathOf(h):null;
+ const lvl=x?x.level:0;const c=LVC[lvl]||'#6f8598';const pc=C.acc;   // 路徑固定用藍色，避免和 12／24 浬的紅、橘線混淆
  const bar=(q,col)=>`<div style="height:8px;border-radius:4px;background:#1a2a39;flex:1"><div style="height:8px;border-radius:4px;width:${Math.round(q*100)}%;background:${col}"></div></div>`;
- const ev=D.pred?.eval?.per_dest||{};
+ const OE=gk!=='ccg'?(LT.others_eval||{})[gk]?.pred:null;
+ const ev=(gk!=='ccg'?OE?.per_dest:D.pred?.eval?.per_dest)||{};
  const dest=top.map(([z,q])=>{const e=ev[z];return`<div style="display:grid;grid-template-columns:150px minmax(0,1fr) 48px;gap:10px;align-items:center;padding:6px 0;font-size:13.5px"><span>${esc(z)}</span>${bar(q,C.acc)}<span class="mono" style="text-align:right;font-weight:600">${Math.round(q*100)}%</span></div>${e?`<div class="muted" style="font-size:11.5px;margin:-4px 0 4px 160px">此去向過去回測：第一名命中 ${Math.round(e.top1*100)}%、前三名 ${Math.round(e.top3*100)}%（${e.n} 趟）</div>`:''}`}).join('');
  const inTop=x&&x.atSea&&top.length?top.some(([z])=>z===p.zone):null;
  const zones=Object.entries(s.zones||{}).sort((a,b)=>b[1]-a[1]);const zt=zones.reduce((m,[,n])=>m+n,0)||1;
  const hist=zones.slice(0,6).map(([z,n])=>hbar(esc(z),n,zones[0][1],Math.round(n/zt*100)+'%','#4f7fa6')).join('');
  const sea=pred.season||'';const st=s.season_zone&&sea?Object.entries(s.season_zone[sea]||{}).sort((a,b)=>b[1]-a[1]).slice(0,3):[];
- const bt=MODEL?.model?.backtest;const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line2);font-size:13px"><span class="muted">${k}</span><span style="text-align:right">${v}</span></div>`;
- const conf=(s.n_voy||0)>=40?['高',C.ok]:(s.n_voy||0)>=15?['中',C.md]:['低',C.hi];
- const whyTxt=x?(x.why.length?x.why.map(w=>`<div style="margin-top:4px">・<b>${esc(w.kind)}</b>：${esc(w.text)}</div>`).join(''):(x.atSea&&isConcern(x.reg.r)?'<div style="margin-top:4px">在關切海域內，目前沒有告警。</div>':'<div style="margin-top:4px">目前沒有告警。</div>')):'<div style="margin-top:4px">此船目前不在出海中名單（在港或 AIS 停發），沒有 72 小時預測路徑。</div>';
- const ptab=pp?`<table class="tb" style="margin-top:6px"><thead><tr><th>時點</th><th>最可能位置</th><th class="num">50% 範圍</th><th class="num">80% 範圍</th></tr></thead><tbody>${pp.steps.filter(v=>v.k%24===0).map(v=>{const r=region(v.la,v.lo);return`<tr><td class="mono">+${v.k}h</td><td>${esc(r.r==='其他'?'關切海域外':r.r)}<span class="muted mono" style="font-size:11.5px">　${v.la.toFixed(2)}N ${v.lo.toFixed(2)}E</span></td><td class="mono num">${Math.round(v.r50)} km</td><td class="mono num">${Math.round(v.r80)} km</td></tr>`}).join('')}</tbody></table>`:'';
+ const bt=gk!=='ccg'?(OE&&OE.test?{test:OE.test,test_tw:OE.test_tw}:null):MODEL?.model?.backtest;const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line2);font-size:13px"><span class="muted">${k}</span><span style="text-align:right">${v}</span></div>`;
+ const bt0=bt;const conf=(s.n_voy||0)>=40?['多',C.ok]:(s.n_voy||0)>=15?['中',C.md]:['少',C.hi];
+ const whyTxt=x?(x.why.length?x.why.map(w=>`<div style="margin-top:4px">・<b>${esc(w.kind)}</b>：${esc(tzt(w.text))}</div>`).join(''):(x.con?'<div style="margin-top:4px">在關切海域內，目前沒有告警（在關切海域內沒有告警＝低）。</div>':'<div style="margin-top:4px">目前沒有告警。</div>')):'<div style="margin-top:4px">此船目前不在出海中名單（在港或 AIS 停發），沒有 72 小時預測路徑。</div>';
+ const ptab=pp?`<table class="tb" style="margin-top:6px"><thead><tr><th>時點</th><th>中位位置</th>${pp.src==='model'?'<th class="num">50% 範圍</th>':''}<th class="num">80% 範圍</th></tr></thead><tbody>${pp.steps.filter(v=>v.k%24===0).map(v=>{const r=region(v.la,v.lo);return`<tr><td class="mono">+${v.k}h</td><td>${esc(r.r==='其他'?'關切海域外':r.r)}<span class="muted mono" style="font-size:11.5px">　${v.la.toFixed(2)}N ${v.lo.toFixed(2)}E</span></td>${pp.src==='model'?`<td class="mono num">約 ${Math.round(v.r50)} km</td>`:''}<td class="mono num">約 ${Math.round(v.r80)} km</td></tr>`}).join('')}</tbody></table><div class="muted" style="font-size:11.5px;margin:4px 2px 0">範圍數字是等面積圓的半徑。</div>`:'';
  const body=shipBody(h,{embedded:true});
  $('#view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">
-<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px"><a class="chip" href="#live" style="text-decoration:none">← 回到即時動態</a><span class="muted">即時動態 ／ ${esc(h)}</span></div>
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px"><a class="chip" href="#live" style="text-decoration:none">← 回到最新公開動態</a><span class="muted">最新公開動態 ／ ${esc(h)}</span></div>
 <div class="row" style="align-items:flex-start">
 <section class="card" style="flex:1.4 1 600px;min-width:0;padding:14px">
-<div style="display:flex;justify-content:space-between;align-items:center;margin:0 2px 10px;flex-wrap:wrap;gap:8px"><h2>72 小時預測路徑</h2><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip on" id="tgP">72 小時預測路徑</button><button class="chip on" id="tgH">歷史滯留點</button></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 2px 10px;flex-wrap:wrap;gap:8px"><h2>72 小時預測路徑</h2><div style="display:flex;gap:6px;flex-wrap:wrap">${pp?[24,48,72].map(k=>`<button class="chip${k===24?' on':''}" data-hz="${k}">${k} 小時後範圍</button>`).join(''):''}${gk==='ccg'?'<button class="chip on" id="tgH">歷史滯留點</button>':''}</div></div>
 <div id="pm" class="lmap" style="height:560px"></div>
-<div class="muted" style="font-size:12.5px;margin:10px 2px 0;line-height:1.7"><span style="color:${pc}">┅</span> 最可能路徑（+24／48／72h）・實心圈＝50% 範圍・虛線圈＝80% 範圍・藍點＝此船過去 5 年滯留位置。<br>${pathText(pp)}${pp?' 公開資料約延遲 72 小時，+72h 大約就是現在。':''}</div>${ptab}</section>
+<div class="muted" style="font-size:12.5px;margin:10px 2px 0;line-height:1.7">${pp?`<b style="color:#d5e0ea">請以範圍判斷，不要只看線。</b>${pp.src==='model'?'色塊＝選定時點的可能範圍（淺色 80%、深色 50%），細框＝其他時點的 80% 範圍':'圈＝80% 可能範圍'}・<span style="color:${pc}">┅</span> 中位路徑（+24／48／72h）・`:''}${gk==='ccg'?'藍點＝此船過去的滯留位置。<br>':''}${pp?pathText(pp):x&&!x.atSea&&depH>=72?'出港已超過 72 小時、一直沒有海上船位，無法推算目前可能在哪；可參考右側「這趟最可能去哪」。':x?pathText(null):'此船目前不在出海中名單，沒有預測路徑。'}</div>${ptab}</section>
 <aside class="card" style="flex:1 1 440px;min-width:0;padding:18px 20px;display:flex;flex-direction:column;gap:18px">
-<div><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="mono" style="font-size:36px;font-weight:600;line-height:1">${esc(h)}</span><span>● 海警船 ${esc(s.cname||'')}</span>${x?`<span class="chip static" style="border-color:${c};color:${c}">${LVN[lvl]||'關切海域外'}</span>`:''}</div>
-<div class="muted" style="font-size:13.5px;margin-top:6px">${esc(s.unit_full||s.fenju||'')}${x?`・${x.atSea?esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)+'・最後船位 '+tpe(p.t):'已出港、尚無海上船位'}${p.dep?'・'+esc(p.port||'')+' 出港 '+tpe(p.dep):''}`:''}</div></div>
+<div><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="mono" style="font-size:${gk==='ccg'?36:26}px;font-weight:600;line-height:1">${esc(gk==='ccg'?h:s.cname||h)}</span><span>${GRP[gk][0]} ${GRP[gk][1]} ${esc(gk==='ccg'?s.cname||'':'MMSI '+h)}</span>${x?`<span class="chip static" style="border-color:${c};color:${c}">${LVN[lvl]||(x.atSea?'關切海域外・無告警':'無海上船位・無告警')}</span>${x.dark?`<span class="chip static" style="border-color:${C.md};color:${C.md}">? 最後船位 ${hTxt(x.age)}前</span>`:''}`:''}</div>
+<div class="muted" style="font-size:13.5px;margin-top:6px">${esc(s.unit_full||s.fenju||'')}${x?`・${x.atSea?esc(whereTxt(x))+'・最後船位 '+tpe(p.t):esc(npTxt(x))}${p.dep?'・'+(p.port?esc(PZN(p.port))+' ':'')+'出港 '+tpe(p.dep):''}`:''}</div></div>
 <div style="background:var(--card2);border:1px solid ${c}66;border-radius:10px;padding:12px 14px"><div class="lbl" style="color:${c}">為什麼是這個等級</div><div style="font-size:13.5px;line-height:1.7">${whyTxt}</div></div>
-<div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>這趟最可能去哪</h2><span class="muted" style="font-size:12px">出港時預測・${esc(sea)}季・${esc(pred.port||'')}</span></div>
+<div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>這趟最可能去哪</h2><span class="muted" style="font-size:12px">出港時預測・${esc(sea)}季・${esc(PZN(pred.port))}</span></div>
 <div style="margin-top:6px">${dest||'<div class="muted">沒有預測資料。</div>'}</div>
 ${inTop===null?'':inTop?'<div style="font-size:12.5px;color:'+C.ok+'">目前所在海域在預測前三名內。</div>':'<div style="font-size:12.5px;color:'+C.hi+'">目前所在海域（'+esc(p.zone)+'）不在出港時預測的前三名內。</div>'}</div>
 <div><h2>依據：這艘船的歷年滯留海域</h2><div class="muted" style="font-size:12.5px;margin:4px 0 6px">${s.n_voy||0} 趟航次、${s.loiter_n||0} 次滯留；${sea&&st.length?`${sea}季最常去：${st.map(([z])=>esc(z)).join('、')}`:''}</div>${hist}</div>
-<div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>預測準不準</h2><span class="chip static" style="border-color:${conf[1]};color:${conf[1]};padding:3px 10px">可信度 ${conf[0]}</span></div>
-<div style="margin-top:6px">${bt?kv('全艦隊回測（'+esc(MODEL.model.split?.test||'')+'）',`第一名 ${Math.round(bt.test.top1*100)}%・前三名 ${Math.round(bt.test.top3*100)}%（${bt.test.n} 趟）`)+kv('目的地在台灣周邊的航次',`第一名 ${Math.round(bt.test_tw.top1*100)}%・前三名 ${Math.round(bt.test_tw.top3*100)}%（${bt.test_tw.n} 趟）`):''}${kv('此船可參考航次',(s.n_voy||0)+' 趟')}</div>
-<div class="muted" style="font-size:12px;margin-top:6px">可信度依此船航次數判定（≥40 高、15–39 中、&lt;15 低）。</div></div>
+<div><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>預測準不準</h2><span class="chip static" style="border-color:${conf[1]};color:${conf[1]};padding:3px 10px">這艘船的資料量 ${conf[0]}</span></div>
+<div style="margin-top:6px">${bt?kv((gk!=='ccg'?(GRP[gk]||['',''])[1]+'群組':'全艦隊')+'回測（'+esc(MODEL?.model?.split?.test||'最近一年')+'）',`第一名 ${Math.round(bt.test.top1*100)}%・前三名 ${Math.round(bt.test.top3*100)}%（${bt.test.n} 趟）`)+(bt.test_tw?kv('目的地在台灣周邊的航次',`第一名 ${Math.round(bt.test_tw.top1*100)}%・前三名 ${Math.round(bt.test_tw.top3*100)}%（${bt.test_tw.n} 趟）`):''):''}${kv('此船可參考航次',(s.n_voy||0)+' 趟')}</div>
+<div class="muted" style="font-size:12px;margin-top:6px">資料量依此船航次數（≥40 多、15–39 中、&lt;15 少），只代表可參考的紀錄多寡，不等於預測準確；準確度看上面的回測。</div></div>
 </aside></div>
-<div style="display:flex;align-items:center;gap:12px;margin-top:10px"><h2 style="font-size:19px">${esc(h)} 歷史分析</h2><span class="muted" style="font-size:12.5px">與「歷史分析 → 個船歷史分析」同一份資料</span></div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:10px"><h2 style="font-size:19px">${esc(gk==='ccg'?h:s.cname||h)} 歷史分析</h2><span class="muted" style="font-size:12.5px">與「歷史分析 → 個船歷史分析」同一份資料</span></div>
 ${body.html}</div>`;
  const m=lmap('pm',{labels:true});if(m){
   const H=L.layerGroup();(D.byHull[h]||[]).forEach(q=>L.circleMarker([q[0],q[1]],{radius:2.6,weight:0,fillColor:C.acc,fillOpacity:.3,interactive:false}).addTo(H));H.addTo(m);
   const b=[];
-  if(x&&x.atSea){if((p.trk||[]).length)L.polyline([...p.trk.map(t=>[t[1],t[2]]),[p.lat,p.lon]],{color:c,opacity:.75,weight:2.5}).addTo(m);
+  if(x&&x.atSea){const tk=(p.trk||p.path||[]).slice(-120);if(tk.length)L.polyline([...tk.map(t=>[t[1],t[2]]),[p.lat,p.lon]],{color:c,opacity:.75,weight:2.5}).addTo(m);
    L.circleMarker([p.lat,p.lon],{radius:16,weight:0,fillColor:c,fillOpacity:.2,interactive:false}).addTo(m);
    L.circleMarker([p.lat,p.lon],{radius:8,color:'#fff',weight:2,fillColor:c,fillOpacity:1}).addTo(m).bindTooltip(h,{permanent:true,direction:'left',className:'hl',offset:[-8,0]});b.push([p.lat,p.lon])}
-  else if(p.lat){L.circleMarker([p.lat,p.lon],{radius:7,color:'#fff',weight:2,fillColor:'#6f8598',fillOpacity:1}).addTo(m).bindTooltip(h+'（'+esc(p.port||'港口')+'）',{permanent:true,direction:'left',className:'hl',offset:[-8,0]});b.push([p.lat,p.lon])}
-  const G=drawPath(m,pp,pc);if(pp)b.push(...pathBounds(pp));
+  else if(p.lat){L.circleMarker([p.lat,p.lon],{radius:7,color:'#fff',weight:2,fillColor:'#6f8598',fillOpacity:1}).addTo(m).bindTooltip(h+'（'+esc(PZN(p.port)||'港口')+'）',{permanent:true,direction:'left',className:'hl',offset:[-8,0]});b.push([p.lat,p.lon])}
+  let G=drawPath(m,pp,pc);if(pp)b.push(...pathBounds(pp));
+  document.querySelectorAll('[data-hz]').forEach(e=>e.onclick=()=>{document.querySelectorAll('[data-hz]').forEach(z=>z.classList.toggle('on',z===e));m.removeLayer(G);G=drawPath(m,pp,pc,+e.dataset.hz)});
   if(b.length)m.fitBounds(L.latLngBounds(b).pad(.25),{maxZoom:8});else if((D.byHull[h]||[]).length)m.fitBounds(L.latLngBounds(D.byHull[h].map(q=>[q[0],q[1]])).pad(.1));
-  const tg=(id,layer)=>{const e=$('#'+id);e.onclick=()=>{e.classList.toggle('on');e.classList.contains('on')?layer.addTo(m):m.removeLayer(layer)}};tg('tgP',G);tg('tgH',H)}
+  const tg=(id,layer)=>{const e=$('#'+id);e.onclick=()=>{e.classList.toggle('on');e.classList.contains('on')?layer.addTo(m):m.removeLayer(layer)}};if($('#tgH'))tg('tgH',H)}
  body.after();
 }
+
+
+
 
 /* ---------- ANALYSIS: overview ---------- */
 let PERIOD=90;
@@ -387,14 +465,15 @@ function anaView(){
  $('#view').innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">
 ${subnav('總覽')}${searchBox()}
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${[7,30,90,365].map(d=>`<button class="chip${d===PERIOD?' on':''}" data-p="${d}">近 ${d===365?'1 年':d+' 天'}</button>`).join('')}</div><span class="muted" style="font-size:12.5px">比較前 ${PERIOD} 天・歷史資料至 ${tpe(D.pend).slice(0,10)}</span></div>
+<div class="muted" style="font-size:12.5px;margin-top:-8px">滯留＝在港口外低速停留 1 小時以上的一次事件；船日＝一艘船在一天內有滯留紀錄；關切海域＝六大偵巡區、本島近岸（24 浬內）、金門、馬祖、釣魚台、東沙。以下圖表只含海警船。</div>
 <div class="row">${kpi('出現在關切海域的海警船',ships(cc),'艘',sgn(ships(cc)-ships(pc))+' 艘',ships(cc)<=ships(pc))}${kpi('累計船日',sd(cc).toLocaleString(),'船日',sgn(pct(sd(cc),sd(pc)))+'%',sd(cc)<=sd(pc))}${kpi('滯留事件',cc.length.toLocaleString(),'次',sgn(cc.length-pc.length)+' 次',cc.length<=pc.length)}${kpi('單次滯留平均',hrs(cc).toFixed(1),'小時',sgn(+(hrs(cc)-hrs(pc)).toFixed(1))+' 小時',hrs(cc)<=hrs(pc))}</div>
-${card('重點發現','5 年資料的主要結論・資料至 '+tpe(D.pend).slice(0,10),`<ol style="margin:0;padding-left:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:10px 28px;font-size:13.5px;line-height:1.75;color:#d5e0ea">${(D.findings||[]).map(f=>`<li>${f}</li>`).join('')}</ol>`)}
+${card('重點發現','5 年資料的主要結論・資料至 '+tpe(D.pend).slice(0,10),`<ol style="margin:0;padding-left:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:10px 28px;font-size:13.5px;line-height:1.75;color:#d5e0ea">${(D.findings||[]).map(f=>`<li>${f}</li>`).join('')}</ol>`)}
 <section class="card" style="padding:16px 18px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px"><h2>每日在關切海域的海警船數</h2><div class="muted" style="font-size:12px;display:flex;gap:14px"><span><span style="color:${C.acc}">━</span> 本期</span><span>┄ 前 ${PERIOD} 天</span></div></div>${ch}</section>
 <div class="row"><section class="card" style="flex:1.2 1 520px;min-width:0;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;flex-wrap:wrap;gap:6px"><h2>各海域${PERIOD===365?'每月':PERIOD<=7?'每日':'每週'}船日</h2><span class="muted" style="font-size:12px">顏色越深＝船越多</span></div>${hm}</section>
 <section class="card" style="flex:1 1 400px;min-width:0;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h2>最常出現的船艦</h2><span style="font-size:12.5px;color:#8cc4f0">點舷號看個船歷史分析</span></div>${bars}</section></div>
 <div class="row"><section class="card" style="flex:1 1 480px;min-width:0;padding:16px 18px"><h2 style="margin-bottom:8px">會來台灣周邊的母港與主要去向</h2><table style="font-size:13.5px"><thead><tr><th>母港</th><th class="num">航次</th><th style="padding-left:16px">第一去向</th><th>第二去向</th></tr></thead><tbody>${ptab}</tbody></table></section>
 <section class="card" style="flex:1 1 300px;min-width:0;padding:16px 18px"><h2 style="margin-bottom:10px">預測準確度</h2>${bt?`<div class="lbl">出港時預測這趟去哪（${esc(MODEL.model.split?.test||'')}）</div><div style="display:flex;align-items:baseline;gap:8px"><span class="mono" style="font-size:32px;font-weight:600">${Math.round(bt.test.top3*100)}%</span><span class="muted">前三名命中・${bt.test.n} 趟</span></div><div class="muted" style="font-size:12.5px;margin-bottom:12px">第一名命中 ${Math.round(bt.test.top1*100)}%</div><div class="lbl">目的地在台灣周邊的航次</div><div style="display:flex;align-items:baseline;gap:8px"><span class="mono" style="font-size:32px;font-weight:600">${Math.round(bt.test_tw.top3*100)}%</span><span class="muted">前三名命中・${bt.test_tw.n} 趟</span></div>`:'<div class="muted">沒有資料。</div>'}</section>
-<section class="card" style="flex:1 1 300px;min-width:0;padding:16px 18px"><h2 style="margin-bottom:10px">科研船・民兵船</h2><div class="lbl" style="margin-bottom:4px">▲ 曾在台灣周邊、釣魚台滯留的科研／調查船（5 年）</div>${rvs.map(([r,n])=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line2);font-size:13px"><span>${esc(r.name)}</span><span class="mono">${n} 次</span></div>`).join('')||'<div class="muted">沒有資料。</div>'}<div class="muted" style="font-size:12px;margin-top:8px">◆ 民兵船屬漁船，公開版不揭露；趨勢分析在離線版。</div></section></div></div>`;
+<section class="card" style="flex:1 1 300px;min-width:0;padding:16px 18px"><h2 style="margin-bottom:10px">科研船・民兵船</h2>${(D.rv||[]).length?'<div class="lbl" style="margin-bottom:4px">▲ 曾在台灣周邊、釣魚台滯留的科研／調查船（5 年）</div>':''}${rvs.map(([r,n])=>`<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line2);font-size:13px"><span>${esc(r.name)}</span><span class="mono">${n} 次</span></div>`).join('')||((D.rv||[]).length?'<div class="muted">沒有資料。</div>':'')}<div class="muted" style="font-size:12px;margin-top:8px">◆ 民兵船屬漁船，公開版不揭露。</div></section></div></div>`;
  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{PERIOD=+b.dataset.p;anaView()});
  wireSearch();
 }
@@ -428,22 +507,22 @@ function rvA(n){const i=RVI[n];return i==null?esc(n):`<a href="#rv/${i}">${esc(n
 function bboxOf(lls,minSpan=3,maxSpan=26){if(!lls.length)return[116.2,124.2,20.2,27.2];const lo=lls.map(p=>p[1]),la=lls.map(p=>p[0]);
  const cx=(Math.min(...lo)+Math.max(...lo))/2,cy=(Math.min(...la)+Math.max(...la))/2;let sp=Math.max(Math.max(...lo)-Math.min(...lo),(Math.max(...la)-Math.min(...la))*1.24,minSpan)*1.15;sp=Math.min(sp,maxSpan);return[cx-sp/2,cx+sp/2,cy-sp/2/1.24,cy+sp/2/1.24]}
 const yearBars=(obj,W=520,H=170)=>{const ys=Object.keys(obj);const mx=Math.max(1,...Object.values(obj));const bw=(W-40)/ys.length*0.55;let o=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="逐年">`;
- ys.forEach((y,i)=>{const x=20+i*(W-40)/ys.length;const hh=(H-46)*obj[y]/mx;o+=`<rect x="${x}" y="${H-24-hh}" width="${bw}" height="${Math.max(hh,1)}" rx="4" fill="${i===ys.length-1?C.md:'#4f7fa6'}"/><text x="${x+bw/2}" y="${H-30-hh}" fill="#e6edf3" font-size="12" text-anchor="middle" font-family="IBM Plex Mono">${obj[y]}</text><text x="${x+bw/2}" y="${H-6}" fill="#8a9fb3" font-size="12" text-anchor="middle" font-family="IBM Plex Mono">${y}</text>`});return o+'</svg>'};
+ ys.forEach((y,i)=>{const x=20+i*(W-40)/ys.length;const hh=(H-46)*obj[y]/mx;o+=`<rect x="${x}" y="${H-24-hh}" width="${bw}" height="${Math.max(hh,1)}" rx="4" fill="${i===ys.length-1?C.md:'#4f7fa6'}"/><text x="${x+bw/2}" y="${H-30-hh}" fill="#e6edf3" font-size="12" text-anchor="middle" font-family="Consolas,monospace">${obj[y]}</text><text x="${x+bw/2}" y="${H-6}" fill="#8a9fb3" font-size="12" text-anchor="middle" font-family="Consolas,monospace">${y}</text>`});return o+'</svg>'};
 const hourBars=hrs=>{const hmx=Math.max(1,...hrs);const bw2=512/24;let hb=`<svg viewBox="0 0 520 120" style="width:100%;height:auto;display:block" role="img" aria-label="時段"><rect x="4" y="0" width="${bw2*6}" height="102" fill="#fff" fill-opacity=".04"/><rect x="${4+bw2*18}" y="0" width="${bw2*6}" height="102" fill="#fff" fill-opacity=".04"/>`;
- hrs.forEach((v,i)=>{const hh=94*v/hmx;hb+=`<rect x="${4+i*bw2+1}" y="${102-hh}" width="${bw2-3}" height="${hh}" rx="2" fill="${C.acc}"/>`});[0,6,12,18,23].forEach(i=>hb+=`<text x="${4+i*bw2+bw2/2}" y="116" fill="#8a9fb3" font-size="11" text-anchor="middle" font-family="IBM Plex Mono">${String(i).padStart(2,'0')}</text>`);return hb+'</svg>'};
+ hrs.forEach((v,i)=>{const hh=94*v/hmx;hb+=`<rect x="${4+i*bw2+1}" y="${102-hh}" width="${bw2-3}" height="${hh}" rx="2" fill="${C.acc}"/>`});[0,6,12,18,23].forEach(i=>hb+=`<text x="${4+i*bw2+bw2/2}" y="116" fill="#8a9fb3" font-size="11" text-anchor="middle" font-family="Consolas,monospace">${String(i).padStart(2,'0')}</text>`);return hb+'</svg>'};
 const page=(nav,body)=>{$('#view').innerHTML=`<div style="display:flex;flex-direction:column;gap:18px">${subnav(nav)}${body}</div>`};
 
 /* ---------- 個船歷史分析：landing (目前在海上的船) ---------- */
 function shipLanding(){
  const S=LIVE.ships.filter(x=>x.atSea).sort((a,b)=>b.level-a.level||(isConcern(b.reg.r)-isConcern(a.reg.r))||a.h.localeCompare(b.h));
  const nopos=LIVE.ships.filter(x=>!x.atSea);
- const row=x=>{const c=LVC[x.level]||'#4d6275';return`<a class="shiprow" href="#ship/${x.h}" style="text-decoration:none;color:inherit"><div style="align-self:stretch;background:${c};border-radius:2px"></div><div><div class="mono" style="font-size:18px;font-weight:600;line-height:1.2">${x.h}</div><div class="muted" style="font-size:11px">${esc(x.name||'海警船')}</div></div><div style="min-width:0"><div>${esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)}${isConcern(x.reg.r)?'':' <span class="muted" style="font-size:12px">（關切海域外）</span>'}</div><div class="muted" style="font-size:12px">${esc(SHIP[x.h]?.fenju||'')}${x.p.port?'・'+esc(x.p.port)+' 出港':''}・最後船位 ${tpe(x.p.t)}</div></div><div style="text-align:right;font-size:12px;color:${c}">${LVN[x.level]||''}</div></a>`};
+ const row=x=>{const c=LVC[x.level]||'#4d6275';return`<a class="shiprow" href="#ship/${x.h}" style="text-decoration:none;color:inherit"><div style="align-self:stretch;background:${c};border-radius:2px"></div><div><div class="mono" style="font-size:18px;font-weight:600;line-height:1.2">${x.h}</div><div class="muted" style="font-size:11px">${esc(x.name||'海警船')}</div></div><div style="min-width:0"><div>${esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)}${isConcern(x.reg.r)?'':' <span class="muted" style="font-size:12px">（關切海域外）</span>'}</div><div class="muted" style="font-size:12px">${esc(SHIP[x.h]?.fenju||'')}${x.p.port?'・'+esc(PZN(x.p.port))+' 出港':''}・最後船位 ${tpe(x.p.t)}</div></div><div style="text-align:right;font-size:12px;color:${c}">${LVN[x.level]||''}</div></a>`};
  // 科研船：歷史資料最後一筆為海上
  const rvSea=[];(D.rv||[]).forEach((r,i)=>{const T=D.tracks.rv?.[r.name]||[];const e=T[T.length-1];if(!e||e[3]!==1)return;const t=hr2iso(e[0]);if((Date.parse(D.pend+':00Z')-Date.parse(t+':00Z'))/864e5>10)return;rvSea.push({r,i,e,t})});
  rvSea.sort((a,b)=>a.t<b.t?1:-1);
  page('個船歷史分析',`${picker()}
 <div class="row" style="align-items:flex-start">
-${card(`● 海警船・目前在海上 <span class="mono">${S.length}</span> 艘`,'公開即時資料・點一下看歷史分析',S.map(row).join('')+(nopos.length?`<div class="lbl" style="margin:14px 0 6px">另 ${nopos.length} 艘已出港、尚無海上船位</div><div style="display:flex;flex-wrap:wrap;gap:6px">${nopos.map(x=>`<a class="chip" href="#ship/${x.h}" style="text-decoration:none"><span class="mono">${x.h}</span></a>`).join('')}</div>`:''),'flex:1.4 1 560px')}
+${card(`● 海警船・有海上船位 <span class="mono">${S.length}</span> 艘`,'最新公開資料・點一下看歷史分析',S.map(row).join('')+(nopos.length?`<div class="lbl" style="margin:14px 0 6px">另 ${nopos.length} 艘已出港，公開資料沒有海上船位</div><div style="display:flex;flex-wrap:wrap;gap:6px">${nopos.map(x=>`<a class="chip" href="#ship/${x.h}" style="text-decoration:none"><span class="mono">${x.h}</span></a>`).join('')}</div>`:''),'flex:1.4 1 560px')}
 <div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:18px">
 ${card(`▲ 科研船・最近在海上 <span class="mono">${rvSea.length}</span> 艘`,`依歷史資料最後一筆（至 ${tpe(D.pend).slice(0,10)}）`,rvSea.map(o=>`<a class="shiprow" href="#rv/${o.i}" style="text-decoration:none;color:inherit;grid-template-columns:4px minmax(0,1fr) auto"><div style="align-self:stretch;background:var(--rs);border-radius:2px"></div><div style="min-width:0"><div style="font-weight:600">${esc(o.r.name)}</div><div class="muted" style="font-size:12px">${esc(o.r.series)}・${esc(region(o.e[1],o.e[2]).r==='其他'?'關切海域外':region(o.e[1],o.e[2]).r)}</div></div><div class="mono muted" style="font-size:12px">${tpe(o.t)}</div></a>`).join('')||'<div class="muted">沒有資料。</div>')}
 ${card('◆ 民兵船','','<div class="muted" style="font-size:13px;line-height:1.8">民兵船屬漁船，公開版不揭露船名與 MMSI。離線版會依你輸入的民兵船清冊，在這裡列出目前在海上的民兵船並提供個船歷史分析。</div>')}
@@ -466,7 +545,7 @@ function shipBody(h,{embedded=false}={}){
  // year bars
  const W=520,H=210,Lm=34,B=26,Tm=16;const mx=Math.max(10,...cy);const bw=(W-Lm-20)/yrs.length*0.55;
  let yb=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="逐年在關切海域天數">`;
- yrs.forEach((y,i)=>{const x=Lm+10+i*(W-Lm-20)/yrs.length;const hh=(H-Tm-B)*cy[i]/mx;yb+=`<rect x="${x}" y="${H-B-hh}" width="${bw}" height="${Math.max(hh,1)}" rx="4" fill="${yc[i]||C.acc}"/><text x="${x+bw/2}" y="${H-B-hh-6}" fill="#e6edf3" font-size="13" text-anchor="middle" font-family="IBM Plex Mono" font-weight="600">${cy[i]}</text><text x="${x+bw/2}" y="${H-8}" fill="#8a9fb3" font-size="12" text-anchor="middle" font-family="IBM Plex Mono">${y}${y===lastY?'*':''}</text>`});
+ yrs.forEach((y,i)=>{const x=Lm+10+i*(W-Lm-20)/yrs.length;const hh=(H-Tm-B)*cy[i]/mx;yb+=`<rect x="${x}" y="${H-B-hh}" width="${bw}" height="${Math.max(hh,1)}" rx="4" fill="${yc[i]||C.acc}"/><text x="${x+bw/2}" y="${H-B-hh-6}" fill="#e6edf3" font-size="13" text-anchor="middle" font-family="Consolas,monospace" font-weight="600">${cy[i]}</text><text x="${x+bw/2}" y="${H-8}" fill="#8a9fb3" font-size="12" text-anchor="middle" font-family="Consolas,monospace">${y}${y===lastY?'*':''}</text>`});
  yb+='</svg>';
  const ytab=yrs.map((y,i)=>{const yz=Object.entries(s.year_zone?.[y]||{}).sort((a,b)=>b[1]-a[1]);const t=yz.reduce((m,[,n])=>m+n,0)||1;
   return`<tr><td class="mono">${y}${y===lastY?'*':''}</td><td class="mono num">${cy[i]}</td><td class="mono num">${sy[i]}</td><td class="mono num">${vy[i]}</td><td style="padding-left:16px">${yz.slice(0,2).map(([z,n])=>esc(z.replace(/\(.*\)/,''))+' '+Math.round(n/t*100)+'%').join('・')||'—'}</td></tr>`}).join('');
@@ -477,7 +556,7 @@ function shipBody(h,{embedded=false}={}){
  // hours
  const hrs=s.loiter_hours||Array(24).fill(0);const hmx=Math.max(1,...hrs);const bw2=512/24;
  let hb=`<svg viewBox="0 0 520 120" style="width:100%;height:auto;display:block" role="img" aria-label="滯留時段"><rect x="4" y="0" width="${bw2*6}" height="102" fill="#fff" fill-opacity=".04"/><rect x="${4+bw2*18}" y="0" width="${bw2*6}" height="102" fill="#fff" fill-opacity=".04"/>`;
- hrs.forEach((v,i)=>{const hh=94*v/hmx;hb+=`<rect x="${4+i*bw2+1}" y="${102-hh}" width="${bw2-3}" height="${hh}" rx="2" fill="${C.acc}"/>`});[0,6,12,18,23].forEach(i=>hb+=`<text x="${4+i*bw2+bw2/2}" y="116" fill="#8a9fb3" font-size="11" text-anchor="middle" font-family="IBM Plex Mono">${String(i).padStart(2,'0')}</text>`);hb+='</svg>';
+ hrs.forEach((v,i)=>{const hh=94*v/hmx;hb+=`<rect x="${4+i*bw2+1}" y="${102-hh}" width="${bw2-3}" height="${hh}" rx="2" fill="${C.acc}"/>`});[0,6,12,18,23].forEach(i=>hb+=`<text x="${4+i*bw2+bw2/2}" y="116" fill="#8a9fb3" font-size="11" text-anchor="middle" font-family="Consolas,monospace">${String(i).padStart(2,'0')}</text>`);hb+='</svg>';
  // peers
  const peers=D.ships.filter(x=>x.ju===s.ju&&x.ju).map(x=>[x.hull,x.seadays_by_year?.[lastY]||0]).sort((a,b)=>b[1]-a[1]);const me=peers.findIndex(x=>x[0]===h);
  const pshow=peers.slice(0,6);if(me>=6)pshow.push(peers[me]);const pmx=Math.max(1,...pshow.map(x=>x[1]));
@@ -489,7 +568,7 @@ function shipBody(h,{embedded=false}={}){
  const dests=zones.slice(0,6).map(([z,n])=>`<div style="display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:10px;align-items:center;padding:5px 0;font-size:13px"><span>${esc(z)}</span><div style="height:9px;border-radius:5px;background:#1a2a39"><div style="height:9px;border-radius:5px;width:${n/zones[0][1]*100}%;background:${C.acc}"></div></div><span class="mono" style="text-align:right">${Math.round(n/ztot*100)}%</span></div>`).join('');
  const stab=SE.map(q=>{const t=s.season_top?.[q];return`<tr><td>${q}</td><td class="mono num">${s.voy_season?.[q]||0}</td><td style="padding-left:14px">${t?esc(t[0])+' '+Math.round(t[1]*100)+'%':'—'}</td><td class="muted">${(s.season_ports?.[q]||[])[0]?.[0]||''}</td></tr>`}).join('');
  const lp=LT.positions[h];const lx=LIVE.ships.find(x=>x.h===h);
- const st=lx?`目前 ${lx.atSea?(LVN[lx.level]||'在關切海域外')+'・出海中・'+esc(lx.reg.r==='其他'?lx.reg.sub:lx.reg.r):'已出港、尚無海上船位'}`:lp?esc(lp.state)+(lp.port?'・'+esc(lp.port):''):esc(s.status?.state||'');
+ const st=lx?`目前 ${lx.atSea?(LVN[lx.level]||'無告警')+'・出海中・'+esc(whereTxt(lx)):(lx.level?LVN[lx.level]+'・':'')+esc(npTxt(lx))}`:lp?esc(lp.state)+(lp.port?'・'+esc(PZN(lp.port)):''):esc(s.status?.state||'');
  const stc=lx?(LVC[lx.level]||'#8a9fb3'):'#8a9fb3';
  const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line2);font-size:13px"><span class="muted">${k}</span><span style="text-align:right">${v}</span></div>`;
  const an=(s.anomalies||[]);
@@ -501,7 +580,7 @@ function shipBody(h,{embedded=false}={}){
 <div class="card" style="padding:16px 20px"><div class="lbl">${lastY} 在關切海域</div><div style="display:flex;align-items:baseline;gap:6px;margin-top:4px"><span class="mono" style="font-size:34px;font-weight:600">${cy[cy.length-1]}</span><span class="muted">天</span></div><div class="muted" style="font-size:12.5px">${yrs[yrs.length-2]} 全年 ${cy[cy.length-2]} 天</div></div>
 <div class="card" style="padding:16px 20px"><div class="lbl">${lastY} 海上天數</div><div style="display:flex;align-items:baseline;gap:6px;margin-top:4px"><span class="mono" style="font-size:34px;font-weight:600">${sy[sy.length-1]}</span><span class="muted">天</span></div><div class="muted" style="font-size:12.5px">5 年合計 ${s.sea_days||0} 天</div></div>
 <div class="card" style="padding:16px 20px"><div class="lbl">${lastY} 出港</div><div style="display:flex;align-items:baseline;gap:6px;margin-top:4px"><span class="mono" style="font-size:34px;font-weight:600">${vy[vy.length-1]}</span><span class="muted">趟</span></div><div class="muted" style="font-size:12.5px">單趟中位 ${s.voy_med||'—'} 天</div></div>
-<div class="card" style="padding:16px 20px;grid-column:1/-1;${an.length?'border-color:#5a3a1a;background:linear-gradient(180deg,#f5a52414,var(--card) 80%)':''}"><div class="lbl" style="color:${an.length?C.md:''}">近 30 天跟過去不一樣</div><div style="font-size:14px;margin-top:4px;line-height:1.75">${an.length?an.map(a=>`・<b>${esc(a.kind)}</b>：${esc(a.text)}`).join('<br>'):'沒有明顯異常。'}</div></div></div></div>
+<div class="card" style="padding:16px 20px;grid-column:1/-1;${an.length?'border-color:#5a3a1a;background:linear-gradient(180deg,#f5a52414,var(--card) 80%)':''}"><div class="lbl" style="color:${an.length?C.md:''}">近 30 天跟過去不一樣</div><div style="font-size:14px;margin-top:4px;line-height:1.75">${an.length?an.map(a=>`・<b>${esc(a.kind)}</b>：${esc(tzt(a.text))}`).join('<br>'):'沒有明顯異常。'}</div></div></div></div>
 <div class="row"><section class="card" style="flex:1 1 480px;min-width:0;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h2>逐年在關切海域的天數</h2><span class="muted" style="font-size:12px">＊今年至資料截止</span></div>${yb}
 <table style="font-size:13px;margin-top:12px"><thead><tr><th>年</th><th class="num">關切海域天數</th><th class="num">海上天數</th><th class="num">出港</th><th style="padding-left:16px">主要海域</th></tr></thead><tbody>${ytab}</tbody></table></section>
 <section class="card" style="flex:1 1 480px;min-width:0;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h2>歷年活動範圍</h2><span class="muted" style="font-size:12px;display:flex;gap:10px;flex-wrap:wrap">${yrs.map((y,i)=>`<span><span style="color:${yc[i]}">●</span> ${y}</span>`).join('')}</span></div><div id="sm${embedded?'e':''}" class="lmap" style="height:460px"></div><div class="muted" style="font-size:12px;margin-top:8px">每個點是一次滯留事件（${pts.length} 次），可縮放；點一下看時間與停留時數。</div></section></div>
@@ -597,7 +676,7 @@ function portsView(){
 ${card('母港與船艦狀態','歷史資料至 '+tpe(D.pend).slice(0,10),`<table class="tb"><thead><tr><th>母港</th><th>分局</th><th class="num">船數</th><th class="num">在港</th><th class="num">出海</th><th class="num">不明</th><th>最常去（5 年滯留）</th><th>船艦</th></tr></thead><tbody>${H.map(r=>{const z=Object.entries(hp[r.port]?.zones||{}).sort((a,b)=>b[1]-a[1]);const zt=z.reduce((m,[,n])=>m+n,0)||1;
  return`<tr><td><b>${esc(r.port)}</b></td><td class="muted">${esc(r.fen||'')}</td><td class="mono num">${r.n}</td><td class="mono num">${r.inport}</td><td class="mono num" style="color:${r.atsea?C.md:''}">${r.atsea}</td><td class="mono num muted">${r.unknown}</td><td style="font-size:12.5px">${z.slice(0,3).map(([k,n])=>esc(k.replace(/\(.*\)/,''))+' '+Math.round(n/zt*100)+'%').join('・')||'—'}</td><td style="font-size:12px;max-width:380px">${r.hulls.map(shipA).join(' ')}</td></tr>`}).join('')}</tbody></table>`)}
 <div class="row">${card('母港位置','圓圈大小＝船數',`<div id="hm" class="lmap" style="height:480px"></div>`,'flex:1 1 560px')}
-${card('出港預測：母港的主要去向','近一年航次',`<table class="tb"><thead><tr><th>母港</th><th class="num">航次</th><th>第一去向</th><th>第二去向</th></tr></thead><tbody>${(D.groups?.kinds?.home?.rows||[]).slice().sort((a,b)=>b.voy-a.voy).slice(0,16).map(r=>`<tr><td>${esc(r.g)}</td><td class="mono num">${r.voy}</td><td>${r.top[0]?esc(r.top[0][0])+' '+Math.round(r.top[0][1]*100)+'%':''}</td><td class="muted">${r.top[1]?esc(r.top[1][0])+' '+Math.round(r.top[1][1]*100)+'%':''}</td></tr>`).join('')}</tbody></table>`,'flex:1 1 420px')}</div>`);
+${card('母港的主要去向','歷年航次・出海任務的去向比例',`<table class="tb"><thead><tr><th>母港</th><th class="num">航次</th><th>第一去向</th><th>第二去向</th></tr></thead><tbody>${(D.groups?.kinds?.home?.rows||[]).slice().sort((a,b)=>b.voy-a.voy).slice(0,16).map(r=>`<tr><td>${esc(r.g)}</td><td class="mono num">${r.voy}</td><td>${r.top[0]?esc(r.top[0][0])+' '+Math.round(r.top[0][1]*100)+'%':''}</td><td class="muted">${r.top[1]?esc(r.top[1][0])+' '+Math.round(r.top[1][1]*100)+'%':''}</td></tr>`).join('')}</tbody></table>`,'flex:1 1 420px')}</div>`);
  const m=lmap('hm',{center:[26,118],zoom:4.5,labels:false});if(m)(D.homeports||[]).forEach(x=>{if(!x.coord)return;L.circleMarker(x.coord,{radius:4+Math.sqrt(x.n)*2.2,color:C.acc,weight:1,fillColor:C.acc,fillOpacity:.25}).addTo(m).bindTooltip(`<b>${esc(x.port)}</b>・${x.n} 艘・${esc(x.fen||'')}`,{className:'tp'})});
 }
 
@@ -610,8 +689,8 @@ function anomalyView(){
  const live=(ALD.items||[]).slice().sort((a,b)=>b.level-a.level);
  page('異常',`<div class="row">${[3,2,1].map(l=>`<div class="card" style="flex:1 1 180px;padding:16px 20px;border-color:${LVC[l]}44"><div style="color:${LVC[l]};font-weight:700">${LVN[l].replace('威脅','')}異常</div><div><span class="mono" style="font-size:32px;font-weight:600">${all.filter(a=>a.level===l).length}</span> <span class="muted">筆</span></div></div>`).join('')}
 ${card('異常類型','',kz.map(([k,n])=>hbar(esc(k),n,kz[0][1],n,C.md,110)).join(''),'flex:2 1 380px')}</div>
-${card('今日告警（即時資料）','更新 '+tpe(ALD.updated||''),live.length?`<table class="tb"><thead><tr><th>等級</th><th>船艦</th><th>類型</th><th>說明</th></tr></thead><tbody>${live.map(a=>`<tr><td style="color:${LVC[a.level]}">${LVN[a.level]?.replace('威脅','')||''}</td><td><a class="mono" href="#live/${a.hull}">${esc(a.hull)}</a> <span class="muted">${esc(a.name||'')}</span></td><td>${esc(a.kind)}</td><td>${esc(a.text)}</td></tr>`).join('')}</tbody></table>`:'<div class="muted">今天沒有告警。</div>')}
-${card('近 30 天跟過去不一樣的船（歷史資料）','資料至 '+tpe(D.pend).slice(0,10),`<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${[[0,'全部'],[3,'高'],[2,'中'],[1,'低']].map(([l,t])=>`<button class="chip${ANLV===l?' on':''}" data-lv="${l}">${t}</button>`).join('')}</div><table class="tb"><thead><tr><th>等級</th><th>船艦</th><th>分局</th><th>類型</th><th>說明</th></tr></thead><tbody>${rows.map(a=>`<tr><td style="color:${LVC[a.level]}">${LVN[a.level]?.replace('威脅','')||''}</td><td>${shipA(a.h)} <span class="muted">${esc(a.n)}</span></td><td class="muted">${esc(a.f)}</td><td>${esc(a.kind)}</td><td>${esc(a.text)}</td></tr>`).join('')}</tbody></table>`)}`);
+${card('最新告警（公開資料）',ALD.updated?'更新 '+tpe(ALD.updated)+'（台北）':'',live.length?`<table class="tb"><thead><tr><th>等級</th><th>船艦</th><th>類型</th><th>說明</th></tr></thead><tbody>${live.map(a=>`<tr><td style="color:${LVC[a.level]}">${LVN[a.level]?.replace('威脅','')||''}</td><td><a class="mono" href="#live/${a.hull}">${esc(a.hull)}</a> <span class="muted">${esc(a.name||'')}</span></td><td>${esc(a.kind)}</td><td>${esc(tzt(a.text))}</td></tr>`).join('')}</tbody></table>`:'<div class="muted">目前沒有告警。</div>')}
+${card('近 30 天跟過去不一樣的船（歷史資料）','資料至 '+tpe(D.pend).slice(0,10),`<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${[[0,'全部'],[3,'高'],[2,'中'],[1,'低']].map(([l,t])=>`<button class="chip${ANLV===l?' on':''}" data-lv="${l}">${t}</button>`).join('')}</div><table class="tb"><thead><tr><th>等級</th><th>船艦</th><th>分局</th><th>類型</th><th>說明</th></tr></thead><tbody>${rows.map(a=>`<tr><td style="color:${LVC[a.level]}">${LVN[a.level]?.replace('威脅','')||''}</td><td>${shipA(a.h)} <span class="muted">${esc(a.n)}</span></td><td class="muted">${esc(a.f)}</td><td>${esc(a.kind)}</td><td>${esc(tzt(a.text))}</td></tr>`).join('')}</tbody></table>`)}`);
  document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{ANLV=+b.dataset.lv;anomalyView()});
 }
 
@@ -633,8 +712,9 @@ function predView(){
  page('預測回測',`<div class="row">${bt?[['全部航次・前三名命中',pc(bt.test.top3),bt.test.n+' 趟・第一名 '+pc(bt.test.top1)],['目的地在台灣周邊・前三名',pc(bt.test_tw.top3),bt.test_tw.n+' 趟・第一名 '+pc(bt.test_tw.top1)]].map(([t,v,sub])=>`<div class="card" style="flex:1 1 240px;padding:16px 20px"><div class="lbl">${t}</div><div class="mono" style="font-size:34px;font-weight:600">${v}</div><div class="muted" style="font-size:12.5px">${sub}</div></div>`).join(''):''}
 <div class="card" style="flex:2 1 420px;padding:16px 20px"><div class="lbl">方法</div><div style="font-size:13px;line-height:1.8;margin-top:4px">${esc(MODEL?.model?.method||'依同一艘船、同一港口、同一季節的歷史出港紀錄估計這一趟最可能滯留的海域。')}<br><span class="muted">回測期間：${esc(MODEL?.model?.split?.test||'')}</span></div></div></div>
 <div class="row">${card('各目的地的命中率','回測',`<table class="tb"><thead><tr><th>目的地</th><th class="num">航次</th><th class="num">第一名</th><th class="num">前三名</th></tr></thead><tbody>${ev.map(([z,e])=>`<tr><td>${esc(z)}</td><td class="mono num">${e.n}</td><td class="mono num">${pc(e.top1)}</td><td class="mono num" style="color:${e.top3<.6?C.hi:''}">${pc(e.top3)}</td></tr>`).join('')}</tbody></table>`,'flex:1 1 440px')}
-<div style="flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:18px">${Object.entries(K).map(([k,v])=>card(esc(v.label)+'的主要去向','近一年・航次',`<table class="tb"><tbody>${(v.rows||[]).slice().sort((a,b)=>b.voy-a.voy).slice(0,10).map(r=>`<tr><td>${esc(r.g)}</td><td class="mono num">${r.voy}</td><td>${(r.top||[]).slice(0,2).map(([z,q])=>esc(z.replace(/\(.*\)/,''))+' '+pc(q)).join('・')}</td></tr>`).join('')}</tbody></table>`)).join('')}</div></div>
-${card('偏離預測的判斷門檻','',`<div style="font-size:13px;line-height:1.8">出港時預測機率低於 ${pc(ru.p_low||0.02)} 的海域，或 ${ru.cell_km||200} 公里格網中這艘船沒去過的格子，視為偏離。回測中有 ${pc(ru.either||0)} 的航次會觸發（目的地在台灣周邊的航次為 ${pc(ru.tw_dest_zone_rule||0)}）。72 小時預測路徑另以相似的歷史情境推算，見即時動態的船艦頁。</div>`)}`);
+<div style="flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:18px">${Object.entries(K).map(([k,v])=>card(esc(v.label)+'的主要去向','歷年航次・出海任務的去向比例',`<table class="tb"><tbody>${(v.rows||[]).slice().sort((a,b)=>b.voy-a.voy).slice(0,10).map(r=>`<tr><td>${esc(r.g)}</td><td class="mono num">${r.voy}</td><td>${(r.top||[]).slice(0,2).map(([z,q])=>esc(z.replace(/\(.*\)/,''))+' '+pc(q)).join('・')}</td></tr>`).join('')}</tbody></table>`)).join('')}</div></div>
+${card('72 小時預測路徑的回測','最近一年 494 次，每次只用當時以前的資料',`<table class="tb"><thead><tr><th>預測多久後</th><th class="num">位置誤差中位</th><th class="num">假設停在原地</th><th class="num">80% 範圍命中</th></tr></thead><tbody>${[[24,24,24,80],[48,41,44,82],[72,48,56,80]].map(r=>`<tr><td class="mono">+${r[0]}h</td><td class="mono num">${r[1]} km</td><td class="mono num">${r[2]} km</td><td class="mono num">${r[3]}%</td></tr>`).join('')}</tbody></table><div class="muted" style="font-size:12.5px;line-height:1.8;margin-top:8px">怎麼看：那條線只比「停在原地」略準，請以 80% 範圍判斷。目前位置在台灣周邊的船樣本少（33 次）、誤差較大（42／129／208 公里），80% 範圍命中 85%／76%／73%。</div>`)}
+${card('偏離預測的判斷門檻','',`<div style="font-size:13px;line-height:1.8">出港時預測機率低於 ${pc(ru.p_low||0.02)} 的海域，或 ${ru.cell_km||200} 公里格網中這艘船沒去過的格子，視為偏離。回測中有 ${pc(ru.either||0)} 的航次會觸發（目的地在台灣周邊的航次為 ${pc(ru.tw_dest_zone_rule||0)}）。</div>`)}`);
 }
 
 /* ---------- 公開報告 ---------- */
@@ -658,17 +738,18 @@ ${card('各單位','',`<div style="overflow-x:auto"><table class="tb"><thead><tr
 
 /* ---------- misc ---------- */
 function tipify(){const tip=$('#tip');document.querySelectorAll('circle.pt').forEach(c=>{c.onmousemove=e=>{const x=LIVE.ships.find(s=>s.h===c.dataset.h);if(!x)return;tip.innerHTML=`<b class="mono">${x.h}</b> ${esc(x.name)}<br>${esc(x.reg.r==='其他'?x.reg.sub:x.reg.r)}・${LVN[x.level]||'關切海域外'}<br>${esc(x.why[0]?.kind||'')}`;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'};c.onmouseleave=()=>tip.style.display='none';c.onclick=()=>location.hash='#live/'+c.dataset.h})}
-function route(){
- if(!D)return;const hs=decodeURIComponent(location.hash.slice(1)||'live');const[a,b]=hs.split('/');
+function route(keep){
+ if(!D)return;const raw=location.hash.slice(1);
+ const hs=decodeURIComponent(raw||'live');const[a,b]=hs.split('/');
  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',(a==='live'?'live':'ana')===t.dataset.tab));
- $('#hdr-right').innerHTML=a==='live'?`<span style="color:${C.ok}">●</span> 船位資料至 <span class="mono" style="color:#e6edf3">${tpe(LT.data_end)}</span>（台北）・更新 ${tpe(LT.updated)}<br>公開資料約延遲 72 小時`:`歷史資料至 <span class="mono" style="color:#e6edf3">${tpe(D.pend).slice(0,10)}</span>・${D.ships.length} 個舷號`;
+ hdr();const y=window.scrollY;
  MAPS.splice(0).forEach(m=>{try{m.remove()}catch(e){}});
- const V={areas:()=>areasView(b),formation:formationView,ports:portsView,anomaly:anomalyView,mmsi:mmsiView,pred:predView,reports:()=>reportsView(b),org:orgView,rv:()=>rvView(b)};
+ const V={areas:()=>areasView(b),formation:formationView,ports:portsView,anomaly:anomalyView,mmsi:mmsiView,pred:predView,reports:()=>reportsView(b),org:orgView,rv:()=>b?rvView(b):shipLanding()};
  if(a==='live'&&b)shipPred(b);else if(a==='live')liveView();else if(a==='ship')shipView(b||'');else if(V[a])V[a]();else anaView();
- window.scrollTo(0,0);
+ window.scrollTo(0,keep===true?y:0);
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>location.hash=t.dataset.tab==='live'?'#live':'#ana');
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',()=>route());
 load().then(route).catch(e=>{$('#view').innerHTML=`<div class="load">資料載入失敗：${esc(e.message)}</div>`;console.error(e)});
 </script>
 </body>
