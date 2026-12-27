@@ -59,6 +59,13 @@ def main(repo, ex):
             json.dump(L2, open(lf2, 'w'), ensure_ascii=False, separators=(',', ':'))
     except Exception as e:
         print('model_eval skipped:', e)
+    # current formations, group departures and research-ship company: latest.json "together"
+    try:
+        import together
+        T = together.update(repo); lf3 = os.path.join(live, 'latest.json'); L3 = json.load(open(lf3)); L3['together'] = T
+        json.dump(L3, open(lf3, 'w'), ensure_ascii=False, separators=(',', ':')); done.append('together ' + ' '.join(f'{k} {v}' for k, v in T['counts'].items()))
+    except Exception as e:
+        print('together skipped:', e)
     print('; '.join(done) or 'nothing to publish')
 
 if __name__ == '__main__':

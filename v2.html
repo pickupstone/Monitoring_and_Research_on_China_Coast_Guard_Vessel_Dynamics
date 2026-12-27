@@ -270,7 +270,7 @@ let OTH={},SEQ=null,CHECKED='',LVIEW=null;
 const GRP={ccg:['●','海警船'],research:['▲','科研船'],militia:['◆','民兵船']};
 /* 完整分析的紀錄：有更新的最後一筆 AIS 船位（pos_*）時以它為目前位置 */
 const eff=p=>p&&p.pos_ll&&p.pos_t>(p.t||'')?Object.assign({},p,{lat:p.pos_ll[0],lon:p.pos_ll[1],t:p.pos_t,zone:p.pos_zone,areas:p.pos_zone===p.zone?p.areas:[],kind:'最後船位'}):p;
-function liveFrom(l){l=l||{};const P_={};for(const[h,p]of Object.entries(l.positions||{}))P_[h]=eff(p);return{positions:P_,data_end:(l.data_end||'').slice(0,16),updated:l.updated||'',others:l.others||{},routes:l.routes||{},route_eval:l.route_eval||null,others_eval:l.others_eval||null}}
+function liveFrom(l){l=l||{};const P_={};for(const[h,p]of Object.entries(l.positions||{}))P_[h]=eff(p);return{positions:P_,data_end:(l.data_end||'').slice(0,16),updated:l.updated||'',others:l.others||{},together:l.together||null,routes:l.routes||{},route_eval:l.route_eval||null,others_eval:l.others_eval||null}}
 async function load(){
  const [ix,lt,al,md,nm,land]=await Promise.all([fetch('index.html').then(r=>r.text()),fetch('live/latest.json',{cache:'no-cache'}).then(r=>r.json()),fetch('live/alerts.json',{cache:'no-cache'}).then(r=>r.json()),fetch('live/model.json').then(r=>r.json()).catch(()=>null),fetch('gis/tw_nm.geojson').then(r=>r.json()).catch(()=>null),fetch('gis/land.geojson').then(r=>r.json())]);
  const s=ix.indexOf('const DATA=');const b=ix.indexOf('{',s);const e=ix.indexOf(';\nconst ',b);D=JSON.parse(ix.slice(b,e));
@@ -290,6 +290,8 @@ const npTxt=x=>`已出港 ${x.p.dep?hTxt(ageH(x.p.dep,LIVE.ref)):'—'}・無海
 const whereTxt=x=>x.atSea?(x.reg.r==='其他'?x.reg.sub:x.reg.r)+(x.reg.sub&&x.reg.r!=='其他'?'（'+x.reg.sub+'）':''):npTxt(x);
 function buildLive(){
  const lv={},why={};(ALD.items||[]).forEach(it=>{const k=String(it.hull);lv[k]=Math.max(lv[k]||0,it.level);(why[k]=why[k]||[]).push(it)});
+ /* 編隊：告警檔裡沒有，由 latest.json 的 together 補上 */
+ togOf('formation').forEach(g=>{const n={medium:2,low:1}[g.level]||1;g.members.forEach(m=>{const k=m.hull;lv[k]=Math.max(lv[k]||0,n);(why[k]=why[k]||[]).push({hull:k,level:n,kind:'編隊',t:g.end.slice(0,16),text:`${g.end.slice(0,16)} 為止，與 ${g.members.filter(x=>x!==m).map(x=>x.hull).join('、')} 在「${g.place}」30 公里內同時滯留`})})});
  Object.values(why).forEach(l=>l.sort((a,b)=>b.level-a.level));
  const ships=[],stopped=[],de=refOf(LT);
  const add=(h,p,grp,name,ju,fen)=>{if(!p||p.state!=='出航')return;const age=Math.max(0,ageH(lastAis(p),de));
@@ -305,6 +307,21 @@ function buildLive(){
 function hdr(){const a=(location.hash.slice(1)||'live').split('/')[0];if(a!=='live'){$('#hdr-right').innerHTML=`歷史資料至 <span class="mono" style="color:#e6edf3">${tpe(D.pend).slice(0,10)}</span>・${D.ships.length} 個舷號`;return}
  const d=(Date.now()-Date.parse(LT.data_end+':00Z'))/864e5,c=d>5?C.hi:C.md;
  $('#hdr-right').innerHTML=`<span style="color:${c}">●</span> 船位資料至 <span class="mono" style="color:#e6edf3">${tpe(LT.data_end)}</span>（台北）・<b style="color:${c}">距今 ${d.toFixed(1)} 天</b><br>非即時：公開來源本身約延遲 3 天・網站更新 ${tpe(LT.updated)}`}
+
+/* ---------- 編隊、群體出港、科研船同行：現況（latest.json 的 together）與過去紀錄（data/companions.json） ---------- */
+const togOf=t=>((LT&&LT.together&&LT.together.groups)||[]).filter(g=>!t||g.type===t);
+const togName=m=>m.hull?`<a class="mono" href="#live/${m.hull}">${esc(m.hull)}</a>`:'▲ '+esc(m.name||m.mmsi);
+function togCard(){
+ if(!LT.together)return'';const G=togOf(),T=[['formation','編隊','30 公里內同時滯留'],['departure','群體出港','同一母港 3 小時內 3 艘以上'],['research','科研船同行','30 公里內同時滯留']];
+ return`<section class="card" id="tog-card" style="padding:16px 20px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px"><h2>編隊、群體出港、科研船同行</h2><span class="muted" style="font-size:12px">資料截止前 48 小時內・點舷號看過去常跟哪些船一起</span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px">${T.map(([t,n,d])=>{const g=G.filter(x=>x.type===t);return`<div class="tile"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px">${n}</b><span class="mono" style="font-size:22px;font-weight:600;${g.length?'':'color:#4d6275'}">${LT.together.counts[t]==null?'—':g.length+'<span class="muted" style="font-size:12px;font-family:inherit"> 組</span>'}</span></div><div class="muted" style="font-size:12px">${d}</div>${g.map(x=>`<div style="border-top:1px solid var(--line2);margin-top:8px;padding-top:8px;font-size:13px;line-height:1.7"><span style="color:${x.level==='medium'?C.md:C.lo}">●</span> <b>${esc(x.place)}</b>　${x.members.map(togName).join('、')}<div class="muted" style="font-size:12px">${t==='departure'?'出港 ':''}${x.start?tpe(x.start):''}${x.end&&x.end!==x.start?' ～ '+tpe(x.end):''}${x.nearest_km!=null?'・最近 '+x.nearest_km+' 公里':''}</div></div>`).join('')||'<div class="muted" style="font-size:12.5px;margin-top:8px">'+(LT.together.counts[t]==null?'這次更新的資料不完整，無法判斷。':'目前沒有。')+'</div>'}</div>`}).join('')}</div></section>`}
+let COMP=null;const compLoad=()=>COMP=COMP||fetch('data/companions.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>{COMP=null;return null});
+const compBox=k=>`<section class="card" data-comp="${esc(k)}" style="padding:16px 18px"><h2>過去常跟哪些船一起</h2><div class="muted" style="font-size:13px;margin-top:6px">載入中…</div></section>`;
+function compFill(){document.querySelectorAll('[data-comp]').forEach(async e=>{const k=e.dataset.comp,c=await compLoad();if(!e.isConnected)return;const s=c&&c.ships[k];
+ if(!s){e.innerHTML=`<h2>過去常跟哪些船一起</h2><div class="muted" style="font-size:13px;margin-top:6px">${c?'沒有紀錄。':'資料檔讀取失敗，請重新整理。'}</div>`;return}
+ const nm=x=>{const o=c.ships[x]||{};return o.group==='research'?'▲ '+(RVI[o.name]!=null?`<a href="#rv/${RVI[o.name]}">${esc(o.name)}</a>`:esc(o.name||x)):shipA(x)+` <span class="muted">${esc(o.name||'')}</span>`};
+ const T=s.group==='research'?[['research','與海警船同行','30 公里內同時滯留'],['departure','一起出港','同一個港、3 小時內']]:[['formation','編隊（海警船）','30 公里內同時滯留'],['research','與科研船同行','30 公里內同時滯留'],['departure','一起出港','同一個港、3 小時內']];
+ e.innerHTML=`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px"><h2>過去常跟哪些船一起</h2><span class="muted" style="font-size:12px">${c.period.start} → ${c.period.end}・只有 1、2 天的可能是巧合</span></div><div class="row" style="margin-top:10px">${T.map(([t,n,d])=>`<div style="flex:1 1 320px;min-width:0"><div style="font-size:14px;font-weight:600">${n} <span class="muted" style="font-size:12px;font-weight:400">${d}・共 ${s[t+'_total']} 艘</span></div>${s[t].length?`<table class="tb" style="margin-top:4px"><thead><tr><th>對方</th><th class="num">天數</th><th>最近一次</th><th>${t==='departure'?'港口':'海域'}</th></tr></thead><tbody>${s[t].slice(0,8).map(r=>`<tr><td>${nm(r[0])}</td><td class="mono num">${r[1]}</td><td class="mono">${r[3]}</td><td>${esc(r[4]||'')}</td></tr>`).join('')}</tbody></table>`:'<div class="muted" style="font-size:12.5px;margin-top:6px">沒有紀錄。</div>'}</div>`).join('')}</div>`})}
 
 /* ---------- LIVE view ---------- */
 const FOLD={nptw:true};
@@ -367,6 +384,7 @@ ${counter(3,L3)}${counter(2,L2)}${counter(1,L1)}</div>
 <div class="lbl" style="margin:14px 0 8px">關切海域・各區艘數</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:10px">${tiles}</div><div class="z0n muted" style="font-size:12.5px;margin-top:8px">沒有船艦的海域：${CONCERN.filter(r=>!byReg[r]).map(short).join('、')||'無'}</div>
 <div class="lbl" style="margin:16px 0 8px">其他海域</div><div style="display:flex;flex-wrap:wrap;gap:8px">${othChips}</div></section>
+${togCard()}
 <div class="row lv-main" style="align-items:flex-start">
 <section class="card lv-map" style="flex:1 1 600px;min-width:0;padding:14px">
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 10px"><h2>最新船位圖台</h2>
@@ -634,6 +652,7 @@ function shipBody(h,{embedded=false}={}){
 <section class="card" style="flex:1 1 380px;min-width:0;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><h2>滯留時段</h2><span class="muted" style="font-size:12px">陰影為夜間・夜間占 ${Math.round((s.loiter_night||0)*100)}%</span></div>${hb}
 <h2 style="margin:16px 0 8px">同單位比較・${lastY} 海上天數</h2>${prow}</section>
 <section class="card" style="flex:1 1 380px;min-width:0;padding:16px 18px"><h2 style="margin-bottom:8px">最近的滯留事件</h2><table style="font-size:13px"><thead><tr><th>時間（台北）</th><th>海域</th><th class="num">停留</th></tr></thead><tbody>${rec||'<tr><td colspan="3" class="muted">沒有資料</td></tr>'}</tbody></table></section></div>
+${compBox(h)}
 <section class="card" style="padding:18px 20px;border-color:#24506e"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px"><h2>預測依據：這艘船的歷年航次</h2>${embedded?'':`<a class="chip" href="#live/${h}" style="text-decoration:none">看本航次預測與 72 小時路徑 →</a>`}</div>
 <p class="muted" style="font-size:13px;margin:6px 0 14px;line-height:1.8">${esc(MODEL?.model?.method||'依同一艘船、同一港口、同一季節的歷史出港紀錄估計這一趟最可能滯留的海域。')}</p>
 <div class="row" style="gap:16px"><div style="flex:0 1 220px;display:flex;flex-direction:column;gap:10px">
@@ -643,7 +662,7 @@ function shipBody(h,{embedded=false}={}){
 <div style="flex:1 1 340px;min-width:0"><div class="lbl" style="margin-bottom:6px">滯留在哪些海域（歷年 ${ztot} 次）</div>${dests}</div>
 <div style="flex:1 1 340px;min-width:0"><div class="lbl" style="margin-bottom:6px">依季節</div><table style="font-size:13px"><thead><tr><th>季節</th><th class="num">航次</th><th style="padding-left:14px">最常去</th><th>常用港</th></tr></thead><tbody>${stab}</tbody></table></div></div></section>
 </div>`;
- const after=()=>{const m=lmap('sm'+(embedded?'e':''),{labels:false});if(!m)return;
+ const after=()=>{compFill();const m=lmap('sm'+(embedded?'e':''),{labels:false});if(!m)return;
   pts.forEach(p=>{const i=yrs.indexOf(+p[4].slice(0,4));L.circleMarker([p[0],p[1]],{radius:i===yrs.length-1?4:3,weight:0,fillColor:yc[i]||C.acc,fillOpacity:i===yrs.length-1?.95:.7}).addTo(m).bindTooltip(`${tpe(p[4])}・${esc(p[6])}・${p[5].toFixed(1)} 小時`,{className:'tp'})});
   if(pts.length)m.fitBounds(L.latLngBounds(pts.map(p=>[p[0],p[1]])).pad(.08));else m.setView([24,121],5)};
  return{html,after};
@@ -671,10 +690,11 @@ ${card('逐年海上滯留次數','',yearBars(yrs),'grid-column:1/-1')}</div></d
 <div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:18px">
 ${card('滯留海域','',zs.slice(0,8).map(([z,n])=>hbar(esc(z),n,zs[0][1],Math.round(n/zt*100)+'%',C.acc)).join('')||'<div class="muted">沒有資料。</div>')}
 ${card('停靠港口','小時',(r.ports||[]).slice(0,6).map(([pn,hh])=>hbar(esc(pn),hh,r.ports[0][1],Math.round(hh).toLocaleString(),'#4f7fa6')).join('')||'<div class="muted">沒有資料。</div>')}
-${card('同行海警船','共同滯留次數',(r.ccg_partners||[]).length?r.ccg_partners.map(([hh,n])=>hbar(shipA(hh)+' <span class="muted">'+esc(SHIP[hh]?.cname||'')+'</span>',n,r.ccg_partners[0][1],n,C.md,140)).join(''):'<div class="muted">沒有與海警共同滯留的紀錄。</div>')}</div></div>
+${card('同行海警船','共同滯留次數・與下方天數算法不同',(r.ccg_partners||[]).length?r.ccg_partners.map(([hh,n])=>hbar(shipA(hh)+' <span class="muted">'+esc(SHIP[hh]?.cname||'')+'</span>',n,r.ccg_partners[0][1],n,C.md,140)).join(''):'<div class="muted">沒有與海警共同滯留的紀錄。</div>')}</div></div>
+${compBox((r.mmsi||[]).slice(-1)[0]||r.name)}
 ${eps.length?card('同行事件',eps.length+' 次',`<table class="tb"><thead><tr><th>日期</th><th>海域</th><th>海警船</th></tr></thead><tbody>${eps.slice(0,40).map(e=>`<tr><td class="mono">${e.date}</td><td>${esc(e.zone)}</td><td>${e.ccg.map(shipA).join('、')}</td></tr>`).join('')}</tbody></table>`):''}`);
  wireSearch();
- const m=lmap('rvm',{labels:false});if(m){const ys=D.years,yc=['#2f4a63','#3b5b78','#4f7fa6','#6aa6d6','#4cc2ff','#f5a524'];
+ compFill();const m=lmap('rvm',{labels:false});if(m){const ys=D.years,yc=['#2f4a63','#3b5b78','#4f7fa6','#6aa6d6','#4cc2ff','#f5a524'];
   lo.forEach(e=>{const t=hr2iso(e[0]),k=ys.indexOf(+t.slice(0,4));L.circleMarker([e[1],e[2]],{radius:3,weight:0,fillColor:yc[k]||'#2f4a63',fillOpacity:.8}).addTo(m).bindTooltip(`${tpe(t)}・${e[4].toFixed?e[4].toFixed(1):e[4]} 小時`,{className:'tp'})});
   if(lo.length)m.fitBounds(L.latLngBounds(lo.map(e=>[e[1],e[2]])).pad(.08))}
 }
@@ -708,11 +728,17 @@ function formationView(){
  const F=D.formation||{};const gz=Object.entries(F.group_zone||{}).sort((a,b)=>b[1]-a[1]);
  const cr=[];Object.entries(F.ccg_rv||{}).forEach(([h,l])=>l.forEach(([r,n])=>cr.push([h,r,n])));cr.sort((a,b)=>b[2]-a[2]);
  const G=(F.groups||[]).slice().reverse();
- page('編隊',`<div class="muted" style="font-size:13px">同一天在同一海域滯留的海警船視為同行；3 艘以上為一組編隊。</div>
-<div class="row">${card('最常一起出現的兩艘船','共同天數',`<table class="tb"><thead><tr><th>船艦</th><th>船艦</th><th class="num">天數</th><th>海域</th></tr></thead><tbody>${(F.top_pairs||[]).slice(0,20).map(([a,b,n,z])=>`<tr><td>${shipA(a)} <span class="muted">${esc(SHIP[a]?.cname||'')}</span></td><td>${shipA(b)} <span class="muted">${esc(SHIP[b]?.cname||'')}</span></td><td class="mono num">${n}</td><td>${esc(z)}</td></tr>`).join('')}</tbody></table>`,'flex:1.2 1 520px')}
+ page('編隊',`<div class="muted" style="font-size:13px">30 公里內同時滯留的海警船視為同行；「最近的編隊」與「編隊出現的海域」是同一天、同一海域 3 艘以上。單一艘船過去跟誰一起，請看<a href="#ship/">個船歷史分析</a>。</div>
+${togCard()}
+<div class="row">${card('最常一起出現的兩艘船','共同天數',`<div id="top-pairs"><table class="tb"><thead><tr><th>船艦</th><th>船艦</th><th class="num">天數</th><th>海域</th></tr></thead><tbody>${(F.top_pairs||[]).slice(0,20).map(([a,b,n,z])=>`<tr><td>${shipA(a)} <span class="muted">${esc(SHIP[a]?.cname||'')}</span></td><td>${shipA(b)} <span class="muted">${esc(SHIP[b]?.cname||'')}</span></td><td class="mono num">${n}</td><td>${esc(z)}</td></tr>`).join('')}</tbody></table></div>`,'flex:1.2 1 520px')}
 <div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:18px">${card('編隊出現的海域','組數',gz.map(([z,n])=>hbar(esc(z),n,gz[0][1],n)).join(''))}
 ${card('海警與科研船同行','共同滯留次數',cr.slice(0,12).map(([h,r,n])=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line2);font-size:13px"><span>${shipA(h)} ＋ ▲ ${rvA(r)}</span><span class="mono">${n}</span></div>`).join(''))}</div></div>
-${card('最近的編隊','共 '+G.length+' 組',`<table class="tb"><thead><tr><th>日期</th><th>海域</th><th>船艦</th></tr></thead><tbody>${G.slice(0,40).map(g=>`<tr><td class="mono">${g.date}</td><td>${esc(g.zone)}</td><td>${g.hulls.map(shipA).join('、')}</td></tr>`).join('')}</tbody></table>`)}`)
+${card('最近的編隊','共 '+G.length+' 組',`<table class="tb"><thead><tr><th>日期</th><th>海域</th><th>船艦</th></tr></thead><tbody>${G.slice(0,40).map(g=>`<tr><td class="mono">${g.date}</td><td>${esc(g.zone)}</td><td>${g.hulls.map(shipA).join('、')}</td></tr>`).join('')}</tbody></table>`)}
+${card('最常一起出港的兩艘船','同一個港、3 小時內・天數','<div id="dep-pairs" class="muted" style="font-size:13px">載入中…</div>')}
+<div class="muted" style="font-size:12.5px;line-height:1.8">其他網站可直接讀取：<a href="live/latest.json">live/latest.json</a> 的 together（現況，每 6 小時更新）、<a href="data/companions.json">data/companions.json</a>（每艘船的過去紀錄）、<a href="data/companions_events.json">data/companions_events.json</a>（逐筆）。欄位說明見 <a href="docs/資料檔說明.md">docs/資料檔說明.md</a>。</div>`);
+ compLoad().then(c=>{const e=$('#dep-pairs');if(!e)return;if(!c){e.textContent='資料檔讀取失敗，請重新整理。';return}
+  const top=t=>{const P=[];for(const[k,s]of Object.entries(c.ships))s[t].forEach(r=>{const o=c.ships[r[0]];if(k<r[0]||!o[t].some(q=>q[0]===k))P.push([k,...r])});return P.sort((a,b)=>b[2]-a[2]).slice(0,20)};const nm=x=>c.ships[x].group==='research'?'▲ '+esc(c.ships[x].name):shipA(x)+` <span class="muted">${esc(c.ships[x].name||'')}</span>`;
+  const tb=(t,z)=>`<table class="tb"><thead><tr><th>船艦</th><th>船艦</th><th class="num">天數</th><th>最近一次</th><th>${z}</th></tr></thead><tbody>${top(t).map(r=>`<tr><td>${nm(r[0])}</td><td>${nm(r[1])}</td><td class="mono num">${r[2]}</td><td class="mono">${r[4]}</td><td>${esc(r[5]||'')}</td></tr>`).join('')}</tbody></table>`;e.className='';e.innerHTML=tb('departure','港口');$('#top-pairs').innerHTML=tb('formation','海域')})
 }
 
 /* ---------- 港口 ---------- */
@@ -732,7 +758,7 @@ function anomalyView(){
  const all=[];D.ships.forEach(s=>(s.anomalies||[]).forEach(a=>all.push({h:s.hull,n:s.cname||'',f:s.fenju||'',...a})));
  all.sort((a,b)=>b.level-a.level||a.h.localeCompare(b.h));const rows=ANLV?all.filter(a=>a.level===ANLV):all;
  const kinds={};all.forEach(a=>kinds[a.kind]=(kinds[a.kind]||0)+1);const kz=Object.entries(kinds).sort((a,b)=>b[1]-a[1]);
- const live=(ALD.items||[]).slice().sort((a,b)=>b.level-a.level);
+ const live=(ALD.items||[]).concat(...LIVE.ships.map(x=>x.why.filter(w=>w.kind==='編隊').map(w=>({...w,name:x.name})))).sort((a,b)=>b.level-a.level);
  page('異常',`<div class="row">${[3,2,1].map(l=>`<div class="card" style="flex:1 1 180px;padding:16px 20px;border-color:${LVC[l]}44"><div style="color:${LVC[l]};font-weight:700">${LVN[l].replace('威脅','')}異常</div><div><span class="mono" style="font-size:32px;font-weight:600">${all.filter(a=>a.level===l).length}</span> <span class="muted">筆</span></div></div>`).join('')}
 ${card('異常類型','',kz.map(([k,n])=>hbar(esc(k),n,kz[0][1],n,C.md,110)).join(''),'flex:2 1 380px')}</div>
 ${card('最新告警（公開資料）',ALD.updated?'更新 '+tpe(ALD.updated)+'（台北）':'',live.length?`<table class="tb"><thead><tr><th>等級</th><th>船艦</th><th>類型</th><th>說明</th></tr></thead><tbody>${live.map(a=>`<tr><td style="color:${LVC[a.level]}">${LVN[a.level]?.replace('威脅','')||''}</td><td><a class="mono" href="#live/${a.hull}">${esc(a.hull)}</a> <span class="muted">${esc(a.name||'')}</span></td><td>${esc(a.kind)}</td><td>${esc(tzt(a.text))}</td></tr>`).join('')}</tbody></table>`:'<div class="muted">目前沒有告警。</div>')}
