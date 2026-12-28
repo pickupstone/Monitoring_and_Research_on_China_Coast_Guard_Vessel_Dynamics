@@ -205,7 +205,7 @@ def main(bfile, outdir):
                     lvl = 2 if not b['areas'].get(a) else 1
                     alert(lvl, "進入重點海域", f"{ts} 出現在「{a}」" + ("（過去 5 年未曾出現）" if lvl == 2 else f"（過去 {b['areas'][a]} 天有紀錄）"), la, lo, ts)
             for n, r in rv_loi:
-                if abs((T(r["start"]) - T(e["start"])).total_seconds()) < 12 * 3600 and km(la, lo, r["position"]["lat"], r["position"]["lon"]) <= 30:
+                if (max(T(r["start"]), T(e["start"])) - min(T(r["end"]), T(e["end"]))).total_seconds() <= 3 * 3600 and km(la, lo, r["position"]["lat"], r["position"]["lon"]) <= 30:
                     alert(2, "科研船同行", f"{ts} 與科研／調查船 {n} 在 30 公里內同時滯留（{z}）", la, lo, ts)
         if dep and b['nvoy'] >= 20:
             hh = (dep + dt.timedelta(hours=8)).hour
@@ -213,7 +213,7 @@ def main(bfile, outdir):
         if dep: departures.append((dep, h, b.get('home') or '', b.get('name') or ''))
         if b.get('maxgap') and b['nvoy'] >= 10:
             gap = (data_end - last[0]).total_seconds() / 86400
-            if gap > max(14, b['maxgap']): alert(3, "AIS 沉寂", f"最後事件 {last[0].isoformat()[:16]}，已 {gap:.0f} 天無事件，超過過去最長空窗 {b['maxgap']} 天")
+            if gap > max(14, b['maxgap']): alert(2, "AIS 沉寂", f"最後事件 {last[0].isoformat()[:16]}，已 {gap:.0f} 天無事件，超過過去最長空窗 {b['maxgap']} 天")
     # group departures: >=3 ships from the same home port leaving within 3 hours
     departures.sort()
     for i, (t0, h0, home, _) in enumerate(departures):

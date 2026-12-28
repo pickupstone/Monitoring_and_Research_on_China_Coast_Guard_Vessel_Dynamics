@@ -3,7 +3,7 @@
 來源只有公開的停靠與滯留事件（約延遲 3 天），「現在」＝資料截止前 48 小時內：
   formation  海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組
   departure  同一母港 3 小時內 3 艘以上出港（取自當天告警）
-  research   海警船與科研船在 30 公里內同時滯留（取自當天告警）
+  research   海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內；取自當天告警）
 過去的紀錄在 data/companions.json（每艘船）與 data/companions_events.json（逐筆），以舷號或 MMSI 對照。"""
 import datetime as dt, json, math, os, re, sys, types
 
@@ -14,7 +14,7 @@ import daily
 NOW_H, KM, GAP_S = 48, 30, 3 * 3600
 TYPES = dict(formation='編隊', departure='群體出港', research='科研船同行')
 RULES = dict(now='資料截止前 48 小時內；公開 AIS 本身約延遲 3 天，不是即時', formation='海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組',
-             departure='同一母港 3 小時內 3 艘以上出港；前後相連的合併，整組可能略超過 3 小時', research='海警船與科研船在 30 公里內同時滯留',
+             departure='同一母港 3 小時內 3 艘以上出港；前後相連的合併，整組可能略超過 3 小時', research='海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內）',
              level='編隊：台灣周邊、釣魚台或 3 艘以上為 medium，其他 low；群體出港、科研船同行為 medium')
 
 def sec(s): return dt.datetime.fromisoformat(s[:16] + '+00:00').timestamp()
