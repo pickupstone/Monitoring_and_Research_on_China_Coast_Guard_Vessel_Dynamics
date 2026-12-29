@@ -24,11 +24,13 @@ def merge(fn, docs, keep):
     return sorted(by.values(), key=lambda d: d.get('date', ''), reverse=True)[:keep]
 
 def main(repo, ex):
-    live = os.path.join(repo, 'live'); os.makedirs(live, exist_ok=True); done = []
+    live = os.path.join(repo, 'live'); os.makedirs(live, exist_ok=True); done = []; old_log = None
     lf = os.path.join(ex, 'live', 'latest.json')
     if os.path.exists(lf):
         L = json.load(open(lf))
         if L.get('positions'):
+            try: old_log = json.load(open(os.path.join(live, 'latest.json'))).get('trend_log')
+            except (OSError, ValueError): old_log = None
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from live_update import keep_departure                # ships at sea for longer than the fetch window: keep their last known departure
             keep_departure(os.path.join(live, 'latest.json'), L)
@@ -69,6 +71,22 @@ def main(repo, ex):
         json.dump(L3, open(lf3, 'w'), ensure_ascii=False, separators=(',', ':')); done.append('together ' + ' '.join(f'{k} {v}' for k, v in T['counts'].items()))
     except Exception as e:
         print('together skipped:', e)
+    # weekly trend (departures, ships at sea, anomalies, concern areas): latest.json "trend", with its daily log
+    try:
+        import trend
+        fn = os.path.join(live, 'latest.json'); X = json.load(open(fn, encoding='utf-8')); lg = trend.clean(X.get('trend_log')) or trend.clean(old_log) or trend.blank()
+        al = json.load(open(os.path.join(live, 'alerts.json'), encoding='utf-8')); al = al[0] if al else {}
+        items = [i for i in al.get('items') or []] if (al.get('data_end') or '')[:10] == (X.get('data_end') or '')[:10] else None
+        trend.add(lg, X['positions'], items, X['data_end']); v = trend.view(lg, X['data_end'], lag=1, public=True)
+        X['trend_log'] = lg; X['trend'] = dict(coastguard=v) if v else None
+        json.dump(X, open(fn, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); done.append(f"trend {len(lg['days'])} days")
+    except Exception as e:
+        print('trend skipped:', e)
+        try:                                                 # keep the daily log, so one failure does not lose the history
+            X = json.load(open(os.path.join(live, 'latest.json'), encoding='utf-8'))
+            if old_log and not X.get('trend_log'):
+                X['trend_log'] = old_log; json.dump(X, open(os.path.join(live, 'latest.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        except (OSError, ValueError): pass
     print('; '.join(done) or 'nothing to publish')
 
 if __name__ == '__main__':
