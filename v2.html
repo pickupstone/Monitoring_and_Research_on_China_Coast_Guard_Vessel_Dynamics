@@ -361,8 +361,8 @@ function liveView(){
  const regs=CONCERN.filter(r=>inReg(r,cn).length),ju=[];
  ju.push(cn.length?`關切海域確認有海警船 ${B(cn.length)} 艘：${regs.map(r=>`${zn(r)} ${inReg(r,cn).length} 艘（${inReg(r,cn).map(nm).join('、')}）`).join('、')}；其餘 ${CONCERN.length-regs.length} 區無確認船位。`:'關切海域目前無確認船位的海警船。');
  const cg=(tg('formation').filter(g=>g.members.some(m=>conH.has(m.hull))));if(cg.length)ju.push(cg.map(g=>`${mem(g)} 在${pl(g)}共同滯留`).join('；')+'。');
- if(cn.length){const F=cn.map(x=>[x,pathOf(x.h)]),a=F.filter(f=>f[1]&&f[1].duty&&f[1].duty.length),c=F.filter(f=>!a.includes(f)),t=a.map(([x,pp])=>`${nm(x)}：${duty3(pp).map(([k,v])=>esc(zn(k))+' '+dpc(v)).join('、')}`);
-  if(c.length)t.push(`${c.map(f=>nm(f[0])).join('、')} 未產生預測`);ju.push(`72 小時預測勤務海域（前三）：${t.join('；')}。`)}
+ if(cn.length){const F=cn.map(x=>[x,pathOf(x.h)]),a=F.filter(f=>f[1]&&f[1].duty&&f[1].duty.length),c=F.filter(f=>!a.includes(f)),t=a.map(([x,pp])=>`${nm(x)} 依序為${duty3(pp).map(([k,v])=>esc(zn(k))+'（'+dpc(v)+'）').join('、')}`);
+  if(c.length)t.push(`${c.map(f=>nm(f[0])).join('、')} 未產生預測`);ju.push(`未來 72 小時最可能活動的海域：${t.join('；')}。${a.length?'百分比為過去相似航次在各海域的海上時間占比。':''}`)}
  /* 告警 */
  const i3=L3.filter(x=>x.con),i2=L2.filter(x=>x.con),io=(a,b)=>`（關切海域內 ${b.length} 艘、關切海域外 ${a.length-b.length} 艘）`;
  const al=`<span style="color:${L3.length?C.hi:'inherit'}">高 ${B(L3.length)} 艘</span>${L3.length?io(L3,i3)+'：'+lvw(L3):''}；<span style="color:${L2.length?C.md:'inherit'}">中 ${B(L2.length)} 艘</span>${L2.length?io(L2,i2):''}${i2.length?`。關切海域內等級中：${lvw(i2)}`:''}。`;
