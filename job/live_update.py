@@ -11,6 +11,17 @@ The public page (index.html) reads these files when it is not running inside cla
 (The older form `live_update.py <repo_dir> <job_out_dir>` still works.)"""
 import json, os, sys
 
+def keep_departure(old_file, latest):
+    """Events are fetched for the last few days only, so a ship at sea for longer has no departure time (dep).
+    Carry the last known one over from the previous live/latest.json as dep_last (dep itself is left as is)."""
+    try: old = json.load(open(old_file, encoding='utf-8')).get('positions') or {}
+    except (OSError, ValueError, AttributeError): return
+    for h, p in latest['positions'].items():
+        o = old.get(h) or {}
+        if p.get('state') == '出航' and not p.get('dep') and o.get('state') == '出航' and (o.get('dep') or o.get('dep_last')):
+            p['dep_last'] = o.get('dep') or o['dep_last']
+
+
 def merge_days(fn, doc, keep):
     days = json.load(open(fn)) if os.path.exists(fn) else []
     days = [d for d in days if d.get('date') != doc.get('date')]
@@ -31,6 +42,7 @@ def main(argv):
         if not latest.get('positions'):
             print('latest.json has no positions; live/latest.json and live/alerts.json left unchanged')
         else:
+            keep_departure(os.path.join(live, 'latest.json'), latest)
             days = merge_days(os.path.join(live, 'alerts.json'), alerts, 30)
             json.dump(latest, open(os.path.join(live, 'latest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
             json.dump(days, open(os.path.join(live, 'alerts.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
