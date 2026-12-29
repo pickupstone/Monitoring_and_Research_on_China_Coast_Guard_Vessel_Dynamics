@@ -15,7 +15,7 @@ NOW_H, KM, GAP_S = 48, 30, 3 * 3600
 TYPES = dict(formation='編隊', departure='群體出港', research='科研船同行')
 RULES = dict(now='資料截止前 48 小時內；公開 AIS 本身約延遲 3 天，不是即時', formation='海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組',
              departure='同一母港 3 小時內 3 艘以上出港；前後相連的合併，整組可能略超過 3 小時', research='海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內）',
-             level='編隊：台灣周邊、釣魚台或 3 艘以上為 medium，其他 low；群體出港、科研船同行為 medium')
+             level='編隊：釣魚台為 low；台灣周邊或 3 艘以上為 medium，其他 low；群體出港、科研船同行為 medium')
 
 def sec(s): return dt.datetime.fromisoformat(s[:16] + '+00:00').timestamp()
 def iso(t): return dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
@@ -65,12 +65,12 @@ def together(latest, alerts, ships):
             s = max(a[1], b[1]); e = max(s, min(a[2], b[2]))          # 兩船都在場的時段；沒有重疊時＝後到的船抵達的時間
             if e >= since: pr.setdefault(tuple(sorted((a[0], b[0]))), []).append((e, s, d, a, b))
     for m in clusters(pr):
-        q = [v for k, l in pr.items() if k[0] in m for v in l]; ms = []; z = []; tw = False
+        q = [v for k, l in pr.items() if k[0] in m for v in l]; ms = []; z = []; tw = False; dl = []
         for h in m:                                                   # 位置與海域用「一起」那一次的，不用之後的船位
             t, _, _, a, b = max((v for v in q if h in (v[3][0], v[4][0])), key=lambda v: v[:3]); x = a if a[0] == h else b
             ms.append(member(h, x[3], x[4], iso(t), dep(h))); ar = daily.areas(x[3], x[4]); zn = daily.zone(x[3], x[4])
-            z.append(zn if zn != '其他' or not ar else ar[0]); tw = tw or zn.startswith('台灣') or bool(set(ar) & (daily.TAIWAN_AREAS | {'釣魚台'}))
-        add('formation', 'medium' if tw or len(m) >= 3 else 'low', max(sorted(set(z)), key=lambda k: (k != '其他', z.count(k))), ms, round(min(v[2] for v in q), 1), iso(min(v[1] for v in q)), iso(max(v[0] for v in q)))
+            z.append(zn if zn != '其他' or not ar else ar[0]); tw = tw or zn.startswith('台灣') or bool(set(ar) & (daily.TAIWAN_AREAS | {'釣魚台'})); dl.append(daily.in_diaoyu(x[3], x[4]))
+        add('formation', 'low' if all(dl) else 'medium' if tw or len(m) >= 3 else 'low', max(sorted(set(z)), key=lambda k: (k != '其他', z.count(k))), ms, round(min(v[2] for v in q), 1), iso(min(v[1] for v in q)), iso(max(v[0] for v in q)))
     # 群體出港：同一港口有共同船艦的合併成一組
     ok = str((alerts or {}).get('data_end') or '')[:16] == latest['data_end'][:16] and isinstance(alerts.get('items'), list); items = (alerts.get('items') or []) if ok else []      # 告警與船位不是同一批：無法判斷，不寫 0
     G = []

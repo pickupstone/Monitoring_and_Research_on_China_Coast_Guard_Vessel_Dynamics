@@ -121,7 +121,48 @@ def predict_block(P, h, port, season):
                 n_hist=round(sum(P['s'].get(h, {}).values()), 1))
 def zone_counts(pts):
     c = collections.Counter(zone(la, lo) for la, lo, t in pts); return [[z, n] for z, n in c.most_common()]
+# ---- 釣魚台一律列為低：釣魚台 60 公里內、且不在六大偵巡區內；與東北、北部偵巡區重疊的部分照偵巡區的等級
+_DL_POS = {'新海域', '少見海域', '偏離預測區塊', '偏離歷史點位', '駛入非預測敏感海域', '航向偏離預測', '進入重點海域', '異常遠航'}
+_DL_AIM = {'駛向敏感海域', '駛向非預測敏感海域'}
+_DL_PATROL = [[[123.2, 29.44], [123.46, 29.44], [123.4, 26.67], [121.45, 25.26], [120.93, 25.23], [120.72, 26.18]], [[123.4, 26.67], [123.3, 23.49], [122.7, 22.86], [121.12, 23.44], [121.65, 24.0], [121.95, 25.0], [121.45, 25.26]]]
+
+
+def in_diaoyu(la, lo):
+    if la is None or lo is None or min(km(la, lo, 25.745, 123.47), km(la, lo, 25.925, 124.56)) > 60: return False
+    for poly in _DL_PATROL:                                        # 在北部、東北偵巡區內
+        ins = False; j = len(poly) - 1
+        for i in range(len(poly)):
+            (xi, yi), (xj, yj) = poly[i], poly[j]
+            if (yi > la) != (yj > la) and lo < (xj - xi) * (la - yi) / (yj - yi) + xi: ins = not ins
+            j = i
+        if ins: return False
+    return True
+
+
+def diaoyu_low(items):
+    """與地點有關的告警，地點（或正駛向的海域）在釣魚台時等級改為低；AIS 中斷、科研船同行、群體出港等與地點無關的不變。"""
+    for x in items:
+        k = x.get('kind'); t = x.get('text') or ''; la, lo = x.get('lat'), x.get('lon')
+        if (x.get('level') or 0) <= 1: continue
+        if k in _DL_AIM: hit = '駛向「釣魚台列嶼」' in t
+        elif k in _DL_POS:
+            hit = in_diaoyu(la, lo) if la is not None else '「釣魚台列嶼」' in t
+            if k == '航向偏離預測' and not hit and la is not None: z = zone(la, lo); hit = '約在「釣魚台列嶼」' in t and not (z.startswith('台灣') or z in ('金門', '馬祖', '澎湖', '東沙島', '釣魚台列嶼'))
+        else: hit = False
+        if hit: x['level'] = 1
+    return items
+
+
+def low_rows(rows):
+    """point_check／heading.check 的 [等級, 種類, 文字, 緯度, 經度, 時間] 清單套用同一條規則。"""
+    return [[diaoyu_low([dict(level=r[0], kind=r[1], text=r[2], lat=r[3], lon=r[4])])[0]['level']] + list(r[1:]) for r in rows]
+
+
 def point_check(P, h, r, pts, port, season):
+    return low_rows(_point_check(P, h, r, pts, port, season))
+
+
+def _point_check(P, h, r, pts, port, season):
     """Point anomalies for loitering positions since departure. At most one alert per kind:
     the zone with the lowest predicted probability (< p_low), and the position farthest from every 0.5-degree cell
     this ship has loitered in (> cell_km)."""
@@ -224,7 +265,7 @@ def main(bfile, outdir):
                 alerts.append(dict(hull=g[1], name=g[3], ju=BL['ships'][g[1]].get('ju') or '', level=2, kind="群體出港", text=f"{t0.isoformat()[:16]} UTC 起 3 小時內，{home} 有 {len(grp)} 艘同時出港：{hulls}", lat=None, lon=None, t=t0.isoformat()[:16]))
     # de-dup alerts per hull+kind (keep highest level, latest)
     best = {}
-    for a in alerts:
+    for a in diaoyu_low(alerts):
         k = (a['hull'], a['kind'], (a.get('text') or '')[17:40])
         if k not in best or a['level'] > best[k]['level']: best[k] = a
     alerts = sorted(best.values(), key=lambda a: (-a['level'], a['hull']))
