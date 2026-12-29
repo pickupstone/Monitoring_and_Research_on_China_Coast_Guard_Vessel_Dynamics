@@ -192,7 +192,7 @@ function seaRoute(p,q){if(clearLine(p,q))return[p,q];const[a,b]=cellAt(p[0],p[1]
  return null}
 function seaLine(L_){let prev=toSea(...L_[0]);const o=[prev],d0=km(...prev,...L_[0]);if(d0>.1&&d0<=15)o.unshift(L_[0]);      // 內河港口：從出海口開始畫
  for(let i=1;i<L_.length;i++){const q=L_[i];if(km(...prev,...q)<.5)continue;const r=seaRoute(prev,q);if(!r)return null;o.push(...r.slice(1));prev=q}return o}
-const PMODE={top:true,shrink:.8,old:.6,thr:.5,f:1.1};      // 往目前位置收縮 0.8：用前一年資料選定，再用最近一年驗證
+const PMODE={sea:true,top:true,shrink:.8,old:.6,thr:.5,f:1.1};      // 往目前位置收縮 0.8：用前一年資料選定，再用最近一年驗證
 const placeOf=(la,lo,port)=>port?'返回港口':(r=>r.r==='其他'?'關切海域外':r.r)(region(la,lo));
 /* 72 小時路徑：相似航次。同一艘 ×3、同分局 ×1、同季節 ×1.5、越近期越重。cut：只用這個時間以前結束的紀錄（回測用） */
 function forecast(h,cur,t0s,atSea,cut,el=0){      // el：無海上船位的船已出港的時數，只取出港 el 小時後仍在海上的相似航次
@@ -206,19 +206,22 @@ function forecast(h,cur,t0s,atSea,cut,el=0){      // el：無海上船位的船�
  if(A.length<4)return null;
  const at=k=>A.map(a=>{const q=posAt(a.T,a.t0+el+k);if(!q)return null;const f=atSea?Math.max(0,1-k/48):0;return{a,la:q[0]+(cur[0]-a.o[0])*f,lo:q[1]+(cur[1]-a.o[1])*f,w:a.w,port:q[2]===0}}).filter(Boolean);
  const E=at(72),tw=E.reduce((m,x)=>m+x.w,0),dest={};E.forEach(x=>{x.k=placeOf(x.la,x.lo,x.port);dest[x.k]=(dest[x.k]||0)+x.w/tw});
- const DS=Object.entries(dest).sort((a,b)=>b[1]-a[1]),top=DS[0][0],follow=PMODE.top&&DS[0][1]>=PMODE.thr;
+ const DS=Object.entries(dest).sort((a,b)=>b[1]-a[1]);
+ /* 路徑與範圍只用仍在海上的相似航次；已返港的另以機率表示。海上筆數不足 4 筆的時點不畫 */
+ const sea=S=>PMODE.sea?S.filter(x=>!x.port):S,D1=PMODE.sea?DS.filter(z=>z[0]!=='返回港口'):DS,ds1=D1.reduce((m,z)=>m+z[1],0)||1,top=(D1[0]||['返回港口'])[0],follow=PMODE.top&&!!D1.length&&D1[0][1]/ds1>=PMODE.thr;
  /* 線只跟著 72 小時後機率最高的那一群走；範圍仍用全部航次 */
  const inTop=new Set(E.filter(x=>x.k===top).map(x=>x.a));
- const build=sh=>{const steps=[];for(let k=6;k<=72;k+=6){const S=k===72?E:at(k);if(S.length<4)break;let B=follow?S.filter(x=>inTop.has(x.a)):S;if(!B.length)B=S;
+ const ALL=[];for(let k=6;k<=72;k+=6){const S=k===72?E:at(k);if(S.length<4)break;ALL.push({k,S})}
+ const build=sh=>{const steps=[];for(const{k,S}of ALL){const S1=sea(S);if(S1.length<4)break;let B=follow?S1.filter(x=>inTop.has(x.a)):S1;if(!B.length)B=S1;
   let la=wq(B.map(x=>[x.la,x.w]),.5),lo=wq(B.map(x=>[x.lo,x.w]),.5);
   if(atSea){la=cur[0]+sh*(la-cur[0]);lo=cur[1]+sh*(lo-cur[1])}
-  [la,lo]=toSea(la,lo);const ds=S.map(x=>[km(x.la,x.lo,la,lo),x.w]);steps.push({k,la,lo,r80:Math.max(15,wq(ds,.8)*PMODE.f),S})}return steps};
+  [la,lo]=toSea(la,lo);const ds=S1.map(x=>[km(x.la,x.lo,la,lo),x.w]);steps.push({k,la,lo,r80:Math.max(15,wq(ds,.8)*PMODE.f),S:S1})}return steps};
  /* 收縮後終點若離開了最可能的海域，就不收縮；仍不在（例如海域形狀彎曲）就改用最接近中心的一筆實際紀錄 */
  const okEnd=z=>top==='返回港口'||placeOf(z.la,z.lo)===top;let steps=build(follow?PMODE.shrink:PMODE.old);const end=()=>steps[steps.length-1];
  if(follow&&steps.length&&end().k===72&&!okEnd(end())){steps=build(1);const z=end();if(!okEnd(z)){const c=E.filter(x=>x.k===top&&placeOf(...toSea(x.la,x.lo))===top).sort((p,q)=>km(p.la,p.lo,z.la,z.lo)-km(q.la,q.lo,z.la,z.lo))[0];if(c)[z.la,z.lo]=toSea(c.la,c.lo)}}
  if(!steps.length)return null;
  /* 預測勤務海域：相似航次在未來 72 小時（每 6 小時一點）於海上各海域的時間占比，不含在港 */
- const du={};let dt=0;steps.forEach(z=>z.S.forEach(q=>{if(q.port)return;const n=placeOf(q.la,q.lo,false);const w=q.w/z.S.reduce((m,v)=>m+v.w,0);du[n]=(du[n]||0)+w;dt+=w}));const duty=Object.entries(du).map(([k,v])=>[k,v/dt]).sort((a,b)=>b[1]-a[1]);
+ const du={};let dt=0;ALL.forEach(z=>z.S.forEach(q=>{if(q.port)return;const n=placeOf(q.la,q.lo,false);const w=q.w/z.S.reduce((m,v)=>m+v.w,0);du[n]=(du[n]||0)+w;dt+=w}));const duty=Object.entries(du).map(([k,v])=>[k,v/dt]).sort((a,b)=>b[1]-a[1]);
  return{duty,home:dest['返回港口']||0,atSea,cur,t0:t0s,n:A.length,nSelf:A.filter(a=>a.self).length,steps,top,follow,dest:DS.slice(0,4)}}
 /* 無海上船位的船：未來 72 小時在關切海域的預測占比合計 40% 以上、相似航次 10 筆以上，列為「可能前往」；每艘只算在占比最高的一區 */
 const GOMIN=.4,GOC={};
@@ -245,6 +248,9 @@ function cellsOf(S,hz,bw){const res=.2,D_=new Map();bw=bw||25+hz;const r=Math.ce
   for(let i=ia-r;i<=ia+r;i++){const dy=(i*res-a)*111;for(let j=io-rj;j<=io+rj;j++){const dx=(j*res-o)*111*c,q=(dx*dx+dy*dy)/(bw*bw);if(q<6.25){const k=i+','+j;D_.set(k,(D_.get(k)||0)+w*Math.exp(-q/2))}}}});
  const L_=[...D_].map(([k,d])=>{const[i,j]=k.split(',').map(Number);return[d*Math.cos(i*res*Math.PI/180),i,j]}).sort((x,y)=>y[0]-x[0]);
  const tot=L_.reduce((m,x)=>m+x[0],0)||1,o={50:[],80:[]};let acc=0;for(const[m,i,j]of L_){if(acc>=.8*tot)break;if(acc<.5*tot)o[50].push([i,j]);o[80].push([i,j]);acc+=m}
+ /* 占比不到 5% 的零星小塊不列（各塊以相連的 80% 格子計） */
+ if(PMODE.sea){const dm=new Map(L_.map(x=>[x[1]+','+x[2],x[0]])),H=new Set(o[80].map(c=>c.join())),drop=new Set();while(H.size){const Q=[H.values().next().value],c=[];H.delete(Q[0]);while(Q.length){const u=Q.pop();c.push(u);const[i,j]=u.split(',').map(Number);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const g=(i+a)+','+(j+b);if(H.delete(g))Q.push(g)}}if(c.reduce((m,u)=>m+dm.get(u),0)<.05*tot)c.forEach(u=>drop.add(u))}
+  for(const k of[50,80])o[k]=o[k].filter(c=>!drop.has(c.join()))}
  const eq=l=>Math.sqrt(l.reduce((m,[i])=>m+Math.cos(i*res*Math.PI/180),0)*(res*111)**2/Math.PI);o.r50=eq(o[50]);o.r80=eq(o[80]);return o}
 const cellPoly=l=>l.map(([i,j])=>[[i*.2-.1,j*.2-.1],[i*.2-.1,j*.2+.1],[i*.2+.1,j*.2+.1],[i*.2+.1,j*.2-.1]]);
 function cellEdge(l){const H=new Set(l.map(([i,j])=>i+','+j)),E=[];l.forEach(([i,j])=>{const a=i*.2-.1,b=i*.2+.1,c=j*.2-.1,d=j*.2+.1;
@@ -289,14 +295,14 @@ function pathText(pp,h,brief){if(!pp)return h&&PEXP[h]?EXPT:'相似歷史航次�
    `72 小時內進入台灣 24 浬 ${P_(pp.p_tw24,pp.eta_tw24,pp.already_tw24,'目前已在 24 浬內')}、跨越海峽中線 ${P_(pp.p_median,pp.eta_median,pp.already_median,'目前已在中線以東')}。`+
    (a?` 回測（${pp.grp&&pp.grp!=='ccg'?(GRP[pp.grp]||['',''])[1]+'，':''}${pp.sea24?'出海 24 小時後':'剛出港時'}預測）：24 小時後位置誤差中位數 ${a.err} 公里（對照基準 ${a.base}）${b?'、72 小時後 '+b.err+' 公里（'+b.base+'）':''}；80% 範圍實際命中 ${pc(a.c80)}${b?'／'+pc(b.c80):''}。`:'')}
  const J=judge(pp),row=(k,v)=>`<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;padding:3px 0"><span class="muted">${k}</span><span>${v}</span></div>`;
- const head=(pp.duty.length?dutyBars(duty3(pp),k=>k):row('預測勤務海域','相似航次於 72 小時內均在港'))+(h?row('預估返港',LT.positions[h]&&!LT.positions[h].dep&&!LT.positions[h].dep_last?'出港時間不明（公開資料近期無此船靠港紀錄），無法推算':backTxt(backOf(h),LT.data_end)):'');
+ const head=(pp.duty.length?dutyBars(duty3(pp),k=>k):row('預測勤務海域','相似航次於 72 小時內均在港'))+(h?row('預估返港',LT.positions[h]&&!LT.positions[h].dep&&!LT.positions[h].dep_last?'出港時間不明（公開資料近期無此船靠港紀錄），無法推算':`72 小時後已返港機率 ${dpc(pp.home)}<br>`+backTxt(backOf(h),LT.data_end)):'');
  if(brief)return head;
  return head+row('前三命中率',J.e.top3)+row('預測時點',`${st.k} 小時內，至 ${tpe(new Date(Date.parse(pp.t0.slice(0,16)+':00Z')+st.k*36e5).toISOString())}（台北）；自${pp.atSea?'最後船位':'出港'} ${tpe(pp.t0)} 起算`)+row('推算依據',`相似歷史航跡 ${pp.n} 筆：本艦 ${pp.nSelf}、同分局其他船 ${pp.n-pp.nSelf}`)+row('位置誤差',`24／48／72 小時中位數 ${J.e.err} 公里；對照基準（原地停留）${J.e.base} 公里`)+row('範圍命中率',`80% 範圍於 24／48／72 小時實際涵蓋 ${J.e.hit}`)+(pp.noline?row('路徑線','未繪製：需以半徑超過 300 公里的圓才能涵蓋 80% 相似航跡，或路徑長度超過直線距離 3 倍加 150 公里，或無不穿越陸地的航線。圓點為各時點中位數位置'):'')}
 /* 前三預測勤務海域；占比未滿 1% 不列 */
 const duty3=pp=>pp.duty.filter(d=>d[1]>=.01).slice(0,3),dpc=v=>Math.round(v*100)+'%';
 /* 回測成績（最近一年）。前三命中＝未來 72 小時滯留時數最多的海域在前三名內，只計算有海上滯留的航次 */
 function judge(pp){const tw=inTw(pp.cur);
- return{e:!pp.atSea?{err:'17／18／18',base:'18／21／22',hit:'87%／85%／86%',top3:'90%（剛出港、無海上船位）；實際海域為具名海域者 62%'}:tw?{err:'40／112／244',base:'36／107／270',hit:'78%／75%／76%',top3:'96%（台灣周邊海上船位）；對照基準（只取目前海域）82%'}:{err:'27／40／50',base:'27／51／73',hit:'86%／84%／84%',top3:'99% 以上（全體海上船位）；對照基準（只取目前海域）96%'}}}
+ return{e:!pp.atSea?{err:'109／180／173',base:'160／270／238',hit:'48%／49%／52%',top3:'90%（剛出港、無海上船位）；實際海域為具名海域者 62%'}:tw?{err:'23／37／51',base:'25／31／52',hit:'90%／84%／78%',top3:'96%（台灣周邊海上船位）；對照基準（只取目前海域）82%'}:{err:'22／32／35',base:'18／32／37',hit:'88%／85%／84%',top3:'99% 以上（全體海上船位）；對照基準（只取目前海域）96%'}}}
 
 /* ---------- data ---------- */
 let OTH={},SEQ=null,CHECKED='',LVIEW=null;
@@ -485,7 +491,7 @@ function shipPred(h){
  const bt=gk!=='ccg'?(OE&&OE.test?{test:OE.test,test_tw:OE.test_tw}:null):MODEL?.model?.backtest;const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line2);font-size:13px"><span class="muted">${k}</span><span style="text-align:right">${v}</span></div>`;
  const bt0=bt;const conf=(s.n_voy||0)>=40?['多',C.ok]:(s.n_voy||0)>=15?['中',C.md]:['少',C.hi];
  const whyTxt=x?(x.why.length?x.why.map(w=>`<div style="margin-top:4px">・<b>${esc(kn(w.kind))}</b>：${esc(tzt(w.text))}</div>`).join(''):(x.con?'<div style="margin-top:4px">位於關切海域內，無告警，依規則列為告警等級低。</div>':'<div style="margin-top:4px">目前沒有告警。</div>')):'<div style="margin-top:4px">本艦目前在港或 AIS 停發，不產生 72 小時預測。</div>';
- const ptab=pp?`<table class="tb" style="margin-top:6px"><thead><tr><th>時點</th><th>中位數位置</th><th class="num">50% 範圍</th><th class="num">80% 範圍</th></tr></thead><tbody>${pp.steps.filter(v=>v.k%24===0).map(v=>{const r=region(v.la,v.lo);return`<tr><td class="mono">+${v.k}h</td><td>${esc(r.r==='其他'?'關切海域外':r.r)}<span class="muted mono" style="font-size:11.5px">　${v.la.toFixed(2)}N ${v.lo.toFixed(2)}E</span></td><td class="mono num">約 ${Math.round(v.r50)} km</td><td class="mono num">約 ${Math.round(v.r80)} km</td></tr>`}).join('')}</tbody></table><div class="muted" style="font-size:11.5px;margin:4px 2px 0">範圍數字是等面積圓的半徑。</div>`:'';
+ const ptab=pp?`<table class="tb" style="margin-top:6px"><thead><tr><th>時點</th><th>中位數位置</th><th class="num">50% 範圍</th><th class="num">80% 範圍</th></tr></thead><tbody>${pp.steps.filter(v=>v.k%24===0).map(v=>{const r=region(v.la,v.lo);return`<tr><td class="mono">+${v.k}h</td><td>${esc(r.r==='其他'?'關切海域外':r.r)}<span class="muted mono" style="font-size:11.5px">　${v.la.toFixed(2)}N ${v.lo.toFixed(2)}E</span></td><td class="mono num">約 ${Math.round(v.r50)} km</td><td class="mono num">約 ${Math.round(v.r80)} km</td></tr>`}).join('')}${[24,48,72].filter(k=>!pp.steps.some(v=>v.k===k)).map(k=>`<tr><td class="mono">+${k}h</td><td colspan="3" class="muted">相似航次多已返港，不畫海上範圍</td></tr>`).join('')}</tbody></table><div class="muted" style="font-size:11.5px;margin:4px 2px 0">範圍數字是等面積圓的半徑。</div>`:'';
  const body=shipBody(h,{embedded:true});
  $('#view').innerHTML=`<div style="display:flex;flex-direction:column;gap:16px">
 <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px"><a class="chip" href="#live" style="text-decoration:none">← 回到最新公開動態</a><span class="muted">最新公開動態 ／ ${esc(h)}</span></div>
@@ -831,7 +837,7 @@ function predView(){
 <div class="card" style="flex:2 1 420px;padding:16px 20px"><div class="lbl">方法</div><div style="font-size:13px;line-height:1.8;margin-top:4px">${esc(MODEL?.model?.method||'依同一艘船、同一港口、同一季節的歷史出港紀錄估計這一趟最可能滯留的海域。')}<br><span class="muted">回測期間：${esc(MODEL?.model?.split?.test||'')}</span></div></div></div>
 <div class="row">${card('各目的地的命中率','回測',`<table class="tb"><thead><tr><th>目的地</th><th class="num">航次</th><th class="num">第一名</th><th class="num">前三名</th></tr></thead><tbody>${ev.map(([z,e])=>`<tr><td>${esc(z)}</td><td class="mono num">${e.n}</td><td class="mono num">${pc(e.top1)}</td><td class="mono num" style="color:${e.top3<.6?C.hi:''}">${pc(e.top3)}</td></tr>`).join('')}</tbody></table>`,'flex:1 1 440px')}
 <div style="flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:18px">${Object.entries(K).map(([k,v])=>card(esc(v.label)+'的主要去向','歷年航次・出海任務的去向比例',`<table class="tb"><tbody>${(v.rows||[]).slice().sort((a,b)=>b.voy-a.voy).slice(0,10).map(r=>`<tr><td>${esc(r.g)}</td><td class="mono num">${r.voy}</td><td>${(r.top||[]).slice(0,2).map(([z,q])=>esc(z.replace(/\(.*\)/,''))+' '+pc(q)).join('・')}</td></tr>`).join('')}</tbody></table>`)).join('')}</div></div>
-${card('72 小時預測路徑的回測','有海上船位的船・最近一年抽樣 891 次；僅使用預測時點之前的資料，僅與實際船位比對',`<table class="tb"><thead><tr><th>預測時距</th><th class="num">位置誤差中位數</th><th class="num">對照基準（原地停留）</th><th class="num">80% 範圍命中</th></tr></thead><tbody>${[[24,27,27,86],[48,40,51,84],[72,50,73,84]].map(r=>`<tr><td class="mono">+${r[0]}h</td><td class="mono num">${r[1]} km</td><td class="mono num">${r[2]} km</td><td class="mono num">${r[3]}%</td></tr>`).join('')}</tbody></table><div class="muted" style="font-size:12.5px;line-height:1.8;margin-top:8px">誤差與基準比較（中位數，24／48／72 小時）：全體 27／40／50 公里，基準 27／51／73 公里；24 小時相同，48、72 小時分別少 22%、32%。<br>目前位置在台灣周邊（363 次）：40／112／244 公里，基準 36／107／270 公里；24、48 小時高於基準 11%、5%，72 小時低於基準 10%；80% 範圍命中 78%／75%／76%。<br>無海上船位、自出港推算（899 次）：17／18／18 公里，基準 18／21／22 公里。<br>機率校正：預測機率達 50% 的海域，平均預測 83%、實際命中 67%；台灣周邊平均預測 62%、實際命中 40%。<br>研判信心「中」＝最高機率達 50% 且不在台灣周邊海上；位於台灣周邊海上者改列回測命中率 40%；最高機率未達 50% 者標示「無明顯特定勤務」。</div>`)}
+${card('72 小時預測路徑的回測','有海上船位的船・最近一年抽樣 2,880 次；僅使用預測時點之前的資料，僅與當時仍在海上的實際船位比對',`<table class="tb"><thead><tr><th>預測時距</th><th class="num">位置誤差中位數</th><th class="num">對照基準（原地停留）</th><th class="num">80% 範圍命中</th></tr></thead><tbody>${[[24,22,18,88],[48,32,32,85],[72,35,37,84]].map(r=>`<tr><td class="mono">+${r[0]}h</td><td class="mono num">${r[1]} km</td><td class="mono num">${r[2]} km</td><td class="mono num">${r[3]}%</td></tr>`).join('')}</tbody></table><div class="muted" style="font-size:12.5px;line-height:1.8;margin-top:8px">預測範圍只畫海上勤務範圍，已返港的位置不列入。<br>目前位置在台灣周邊（105／87／76 次）：誤差 23／37／51 公里，基準 25／31／52 公里，與原地停留相近；80% 範圍命中 90%／84%／78%。<br>無海上船位、自出港推算（159／188／181 次）：誤差 109／180／173 公里，基準 160／270／238 公里；80% 範圍命中 48%／49%／52%，低於目標 80%，僅供參考。<br>機率校正：預測機率達 50% 的海域，平均預測 83%、實際命中 67%；台灣周邊平均預測 62%、實際命中 40%。<br>研判信心「中」＝最高機率達 50% 且不在台灣周邊海上；位於台灣周邊海上者改列回測命中率 40%；最高機率未達 50% 者標示「無明顯特定勤務」。</div>`)}
 ${card('偏離預測的判斷門檻','',`<div style="font-size:13px;line-height:1.8">滯留海域於出港時的預測機率低於 ${pc(ru.p_low||0.02)}，或滯留位置與本艦 5 年內所有滯留位置（0.5 度網格）相距超過 ${ru.cell_km||200} 公里，判定為偏離。回測中符合任一條件的航次為 ${pc(ru.either||0)}；目的地在台灣周邊的航次，僅計「偏離預測海域」為 ${pc(ru.tw_dest_zone_rule||0)}。</div>`)}`);
 }
 
@@ -853,7 +859,7 @@ const TERMS=[['預測',[
 ['預測勤務海域（前三）','相似歷史航次在未來 72 小時內，於海上各海域的時間占比，列前三名，不含在港時間。一艘船在同一航次可能有多個勤務海域'],['前三命中率','未來 72 小時內滯留時數最多的海域，落在前三名的比例；只計算有海上滯留的航次'],['返回港口','72 小時後位於港口的機率'],
 ['相似歷史航跡','本艦與同分局船艦過去在鄰近位置（海上 60 至 160 公里、港口 15 至 30 公里內）之後 72 小時的紀錄，至少 4 筆才產生預測'],
 ['位置誤差中位數','半數預測的誤差小於此距離'],['對照基準（原地停留）','以目前位置作為未來位置的誤差，用於比較預測是否優於不預測'],
-['80% 預測範圍','依相似歷史航跡計算、目標涵蓋率 80% 的範圍，由機率最集中的海面組成，可能分成數塊；回測實際涵蓋 75% 至 87%'],
+['80% 預測範圍','依相似歷史航跡計算、目標涵蓋率 80% 的範圍，由機率最集中的海面組成，可能分成數塊；有海上船位時回測實際涵蓋 78% 至 90%，剛出港、無海上船位時約 50%'],
 ['計算範圍','「本航次去向預測」的第一名、前三名命中率，僅計算出港後有海上滯留的航次；72 小時預測另行回測']]],
 ['告警等級與即時告警',[
 ['告警等級 高／中／低','取該船等級最高的一項告警；位於關切海域內且無告警者列為低。表示偏離歷史常態的程度，不等於威脅程度'],
@@ -877,7 +883,7 @@ const TERMS=[['預測',[
 ['台灣周邊','72 小時預測：北緯 20 至 27.5 度、東經 116 至 124.5 度。偏離類告警：釣魚台、金門、馬祖、澎湖、東沙及台灣 200 浬內各層海域。共同滯留：同偏離類告警，另含台灣海峽與台灣相關重點海域'],
 ['滯留','在港口外低速停留，來源為 Global Fishing Watch 滯留事件'],['關切海域','共 10 區：六大偵巡區、本島近岸、金門、馬祖、東沙。每個船位只算在一個區，偵巡區優先'],['釣魚台','釣魚台本島或赤尾嶼 60 公里內、且不在六大偵巡區內的海面；不列入關切海域。與東北偵巡區重疊的部分算東北偵巡區'],['確認在區內','最後船位在該區，且距資料截止不到 24 小時'],['中斷 AIS 訊號','最後船位距資料截止超過 24 小時，天數自最後船位起算，目前位置無法確認。可能是船艦未發送，也可能是公開資料未收錄，不等於確認關閉 AIS'],
 ['出海中','最後一次港口停靠結束已滿 36 小時；不含 AIS 停發 7 天以上者'],['無海上船位','已出港，但公開資料還沒有這艘船在海上的位置，只知道從哪個港口、何時出港。常見原因：仍在航行、尚未在某處低速停留；或該段 AIS 未被收錄'],['可能前往關切海域','用於無海上船位的船艦。依相似歷史航次推算，未來 72 小時在關切海域的時間占比合計 40% 以上，且相似航次 10 筆以上；每艘只算在占比最高的一區。回測最近一年 522 次：列入者約三分之一（38 次中 13 次）實際在關切海域滯留，未列入者約 3%'],['? 最後船位','最後船位早於資料截止時間 24 小時以上'],
-['資料截止','本次更新涵蓋之公開 AIS 資料的最後時間（以當日 23:59 UTC 計），約較實際時間晚 3 天'],['母港','累計停靠時數最多的港口（推估）'],['預估返港','本航次結束、返回港口的預估時間。取本艦過去同一季節（前後 45 天）且出勤天數已超過目前天數的航次，以剩餘天數的中位數為預估、第 25 至 75 百分位為範圍；超過 60 天的航次可能漏記靠港，不採用；不足 8 趟時改用本艦全年航次，再不足時用同分局同季節航次。回測最近一年：誤差中位數約 3 至 6 天，實際落在該範圍者約四成。返港不一定代表勤務結束，也可能是短暫整補'],['航次','一次港口停靠結束至下一次停靠開始']]]];
+['資料截止','本次更新涵蓋之公開 AIS 資料的最後時間（以當日 23:59 UTC 計），約較實際時間晚 3 天'],['母港','累計停靠時數最多的港口（推估）'],['預測範圍（色塊）','只畫海上勤務範圍：取相似歷史航次中，當時仍在海上的位置；已返港的不畫，另以「已返港機率」表示。占比不到 5% 的零星小塊不列'],['預估返港','本航次結束、返回港口的預估時間。取本艦過去同一季節（前後 45 天）且出勤天數已超過目前天數的航次，以剩餘天數的中位數為預估、第 25 至 75 百分位為範圍；超過 60 天的航次可能漏記靠港，不採用；不足 8 趟時改用本艦全年航次，再不足時用同分局同季節航次。回測最近一年：誤差中位數約 3 至 6 天，實際落在該範圍者約四成。返港不一定代表勤務結束，也可能是短暫整補'],['航次','一次港口停靠結束至下一次停靠開始']]]];
 function termsView(){page('用語說明',`<div class="muted" style="font-size:13px">本網站分析用語的定義與判定條件。各項告警另有最低資料量要求，見<a href="docs/分析規範.md">分析規範</a>。資料檔（live/、data/）的 kind 與 type_text 沿用原名稱：${Object.entries(KN).map(([a,b])=>esc(a)+'＝'+esc(b)).join('、')}。</div>${TERMS.map(([t,l])=>card(esc(t),'',l.map(([a,b])=>`<div style="display:flex;flex-wrap:wrap;gap:2px 18px;padding:8px 0;border-top:1px solid var(--line2);font-size:13.5px;line-height:1.7"><b style="flex:0 0 190px">${esc(a)}</b><span style="flex:1 1 300px;min-width:0">${esc(b)}</span></div>`).join(''))).join('')}`)}
 function orgView(){
  const U=D.org?.units||[];
