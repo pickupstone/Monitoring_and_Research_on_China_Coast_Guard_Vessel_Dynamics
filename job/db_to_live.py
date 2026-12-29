@@ -29,6 +29,9 @@ def main(repo, ex):
     if os.path.exists(lf):
         L = json.load(open(lf))
         if L.get('positions'):
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from live_update import keep_departure                # ships at sea for longer than the fetch window: keep their last known departure
+            keep_departure(os.path.join(live, 'latest.json'), L)
             json.dump(pick(L, ('updated', 'data_end', 'source', 'positions', 'sar')), open(os.path.join(live, 'latest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
             done.append(f"latest.json {len(L['positions'])} positions, data_end {L.get('data_end')}")
     A = []
