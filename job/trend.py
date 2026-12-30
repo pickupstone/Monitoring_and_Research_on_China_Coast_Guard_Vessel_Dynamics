@@ -106,7 +106,7 @@ def way(now, avg):
     return UP if d >= 2 else DOWN if d <= -2 else SAME
 
 
-def view(lg, data_end, group='coastguard', lag=0, public=False):
+def view(lg, data_end, group='coastguard', lag=0, refs=None):
     """每週數字與重點文字。lag：最後幾天的出港紀錄尚未到齊（公開資料）。資料截止那天未滿時，以前一天為最後一天。"""
     if not data_end or not lg.get('days'): return None
     end = D(data_end[:10])
@@ -138,6 +138,12 @@ def view(lg, data_end, group='coastguard', lag=0, public=False):
         if part and len(cov) == 7: note.append('、'.join({'concern': '海域', 'anomaly_ships': '異常', 'departures_per_day': '出港'}[k] for k in part) + '紀錄不滿 7 天')
         w.update(partial=len(cov) < 7 or bool(i == 0 and lag), partial_items=part, note='；'.join(note)); W.append(w)
     if not W or W[-1]['end'] != end.isoformat(): return None
+    return report(W, refs, group, lag, full)
+
+
+def report(W, refs=None, group='coastguard', lag=0, full=None):
+    """每週數字 → 比較、結論與重點文字。refs：上一季、去年同期 {鍵: {label, short, values: {項目: 數字}}}；full：各週哪些項目紀錄滿 7 天。"""
+    full = full or {w['start']: {} for w in W}; refs = refs or {}
     N = W[-1]; P = [w for w in W[-5:-1]]
     def avg(f, j=None):                                     # 只拿紀錄滿 7 天的週來平均
         L = [f(w) for w in P if full[w['start']].get(j, w['days'] == 7)]; L = [x for x in L if x is not None]
@@ -148,7 +154,9 @@ def view(lg, data_end, group='coastguard', lag=0, public=False):
          ('concern', '進入關切海域', '每週進入關切海域的艘數', '艘', ln('concern'))]
     cmp_ = {}
     for k, t, sub, u, f in M:
-        a = avg(f, k); cmp_[k] = dict(title=t, note=sub, unit=u, now=f(N), average=a, change=way(f(N), a) if f(N) is not None else None)
+        a = avg(f, k); v = f(N); L = [dict(key='weeks4', label='前 4 週平均', short='前 4 週', value=a)] + [dict(key=q, label=x['label'], short=x['short'], value=x['values'].get(k)) for q, x in refs.items()]
+        for x in L: x['change'] = way(v, x['value']) if v is not None and x['value'] is not None else None
+        cmp_[k] = dict(title=t, note=sub, unit=u, now=v, average=a, change=L[0]['change'], refs=[x for x in L if x['value'] is not None])
     nm = SHIP.get(group, '船艦'); md = lambda s: s[5:].replace('-', '/'); T = []
     if N['concern'] is not None:
         c = cmp_['concern']; few = len(N['concern']) <= 6         # 船多時只寫艘數，舷號看表格
@@ -157,6 +165,7 @@ def view(lg, data_end, group='coastguard', lag=0, public=False):
         T.append(f"進入台灣 24 浬內 {len(N['near24'])} 艘" + (f"：{'、'.join(N['near24'][:10])}" if N['near24'] else '') + '。')
     S_ = [f"{lab}{'、'.join(x)}" for lab, x in ((lab, [cmp_[k]['title'] for k, *_ in M[:4] if cmp_[k]['change'] == ch]) for lab, ch in (('比前 4 週增加：', UP), ('比前 4 週減少：', DOWN), ('變化不大：', SAME))) if x]
     if S_: T.append('；'.join(S_) + '。')
+    con = conclude(cmp_, N, nm) if any(c['refs'] for c in cmp_.values()) else None
     kinds = {}
     for w in P + [N]:
         for k in w['anomalies'] or {}: kinds.setdefault(k, 0)
@@ -165,9 +174,47 @@ def view(lg, data_end, group='coastguard', lag=0, public=False):
         f = lambda w: None if w['anomalies'] is None else len(w['anomalies'].get(k, [])); a = avg(f, 'anomaly_ships')
         if f(N) is not None: AK.append(dict(kind=k, now=f(N), average=a, change=way(f(N), a), ships=N['anomalies'].get(k, [])))
     AK.sort(key=lambda x: (-x['now'], -(x['average'] or 0), x['kind']))
-    return dict(group=group, start=N['start'], end=N['end'], title=f"近 7 天重點（{md(N['start'])} 至 {md(N['end'])}）", lines=T, compare=cmp_, anomaly_kinds=AK, weeks=W,
-                rule='近 7 天與前 4 週平均相比：平均 5 以上時，相差 25% 以上才算增加或減少；平均不到 5 時，相差 2 以上才算。同一艘船同一區、同一種異常，一週只算一次。日期以 UTC 計。' +
+    return dict(group=group, start=N['start'], end=N['end'], title=f"近 7 天重點（{md(N['start'])} 至 {md(N['end'])}）", conclusion=con, lines=T, compare=cmp_, anomaly_kinds=AK, weeks=W,
+                rule='比較對象的數字在 5 以上時，相差 25% 以上才算增加或減少；不到 5 時，相差 2 以上才算。同一艘船同一區、同一種異常，一週只算一次。日期以 UTC 計。' +
                      ('最後 1 至 2 天的出港紀錄通常較晚到齊，近 7 天的減少需保留判斷。' if lag else ''))
+
+
+
+def against(c):
+    """一個項目和各比較對象的關係，例：與前 4 週、去年同期相近，比上一季減少（47 → 30 艘）。"""
+    G = lambda ch: [x for x in c['refs'] if x['change'] == ch]; out = []
+    for ch in (UP, DOWN):
+        L = G(ch)
+        if L: out.append('比' + '、'.join(f"{x['short']}{ch}（{x['value']} → {c['now']}）" for x in L))
+    if G(SAME): out.append('與' + '、'.join(x['short'] for x in G(SAME)) + '相近')
+    return '，'.join(out)
+
+
+def conclude(cmp_, N, nm):
+    """結論：先看進入關切海域，再看出海活動。多數比較對象（至少 2 個；不足 2 個時為全部）方向相同才下結論。"""
+    def most(k, ch):
+        L = [x['change'] for x in cmp_[k]['refs'] if x['change']]
+        return bool(L) and sum(x == ch for x in L) >= min(2, len(L))
+    con, sea, dep = cmp_['concern'], cmp_['at_sea'], cmp_['departures_per_day']
+    if con['now'] is not None and most('concern', UP): lv, t = 'up', '進入關切海域增加，需要注意'
+    elif most('at_sea', UP) or (most('departures_per_day', UP) and not most('at_sea', DOWN)): lv, t = 'sea_up', '出海活動增加' + ('，進入關切海域未增加' if con['now'] is not None and not any(x['change'] == UP for x in con['refs']) else '')
+    elif con['now'] is not None and most('concern', DOWN): lv, t = 'down', '進入關切海域減少'
+    elif most('at_sea', DOWN) or most('departures_per_day', DOWN): lv, t = 'down', '出海活動減少' + ('，進入關切海域未增加' if con['now'] is not None and not any(x['change'] == UP for x in con['refs']) else '')
+    else: lv, t = 'same', '與近期相近' if all(x['change'] in (SAME, None) for k in ('concern', 'at_sea', 'departures_per_day') for x in cmp_[k]['refs'] if x['key'] == 'weeks4') else '與各比較對象的差異不一'
+    one = lambda k, ch: [x['short'] for x in cmp_[k]['refs'] if x['change'] == ch]          # 只有一個比較對象不同時也要寫出來
+    if lv in ('same', 'down'):
+        U = [(x, [n for k, n in (('at_sea', '出海規模'), ('departures_per_day', '出航數量')) if x in one(k, UP)]) for x in ('前 4 週', '上一季', '去年同期')]
+        u = [f"{'、'.join(n)}高於{x}" for x, n in U if n]
+        if u: t += '，但' + '，'.join(u)
+    if con['now'] is not None and lv != 'up' and one('concern', UP): t += f"，進入關切海域高於{'、'.join(one('concern', UP))}"
+    few = len(N['concern'] or []) <= 6; where = [f"{r} {'、'.join(v) if few else f'{len(v)} 艘'}" for r, v in (N['areas'] or {}).items() if r != SK]
+    L = []
+    if con['now'] is not None: L.append(f"進入關切海域：{con['now']} 艘" + (f"（{'；'.join(where)}）" if where else '') + f"，{against(con)}。" + (f"其中 {len(N['near24'])} 艘進入台灣 24 浬內。" if N['near24'] else '沒有船進入台灣 24 浬內。'))
+    for c, u in ((sea, '每日平均 {} 艘'), (dep, '每日平均 {} 艘次'), (cmp_['long_at_sea'], '每日平均 {} 艘已連續出海 7 天以上')):
+        if c['now'] is not None and c['refs']: L.append(f"{c['title']}：{u.format(c['now'])}，{against(c)}。")
+    a = cmp_['anomaly_ships']
+    if a['now'] is not None and a['refs']: L.append(f"{a['title']}：{a['now']} 艘，{against(a)}。")
+    return dict(level=lv, title=t, lines=L)
 
 
 # ---------------------------------------------------------------- 離線版：回補過去的紀錄

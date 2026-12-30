@@ -8,7 +8,7 @@ Usage: python3 job/db_to_live.py <repo_dir> <export_dir>
   news/<YYYY-MM-DD>.json   - the "news" collection
 Writes <repo_dir>/live/latest.json, live/alerts.json (newest 30 days) and live/news.json (newest 60 days).
 Only the fields the public page uses are copied; anything else in a document is dropped."""
-import json, os, sys, glob
+import datetime as dt, json, os, sys, glob
 
 ALERT_KEYS = ('date', 'updated', 'data_end', 'count', 'items')
 ALERT_ITEM = ('hull', 'name', 'ju', 'level', 'kind', 'text', 'lat', 'lon', 't')
@@ -24,13 +24,13 @@ def merge(fn, docs, keep):
     return sorted(by.values(), key=lambda d: d.get('date', ''), reverse=True)[:keep]
 
 def main(repo, ex):
-    live = os.path.join(repo, 'live'); os.makedirs(live, exist_ok=True); done = []; old_log = None
+    live = os.path.join(repo, 'live'); os.makedirs(live, exist_ok=True); done = []; old_trend = (None, None)
     lf = os.path.join(ex, 'live', 'latest.json')
     if os.path.exists(lf):
         L = json.load(open(lf))
         if L.get('positions'):
-            try: old_log = json.load(open(os.path.join(live, 'latest.json'))).get('trend_log')
-            except (OSError, ValueError): old_log = None
+            try: o = json.load(open(os.path.join(live, 'latest.json'), encoding='utf-8')); old_trend = (o.get('trend'), o.get('trend_log'))
+            except (OSError, ValueError): pass
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from live_update import keep_departure                # ships at sea for longer than the fetch window: keep their last known departure
             keep_departure(os.path.join(live, 'latest.json'), L)
@@ -71,22 +71,25 @@ def main(repo, ex):
         json.dump(L3, open(lf3, 'w'), ensure_ascii=False, separators=(',', ':')); done.append('together ' + ' '.join(f'{k} {v}' for k, v in T['counts'].items()))
     except Exception as e:
         print('together skipped:', e)
-    # weekly trend (departures, ships at sea, anomalies, concern areas): latest.json "trend", with its daily log
+    # weekly trend from confirmed events (trend_events.py): latest.json "trend", with later 7-day values in "trend_log"
+    fn = os.path.join(live, 'latest.json')
     try:
-        import trend
-        fn = os.path.join(live, 'latest.json'); X = json.load(open(fn, encoding='utf-8')); lg = trend.clean(X.get('trend_log')) or trend.clean(old_log) or trend.blank()
-        al = json.load(open(os.path.join(live, 'alerts.json'), encoding='utf-8')); al = al[0] if al else {}
-        items = [i for i in al.get('items') or []] if (al.get('data_end') or '')[:10] == (X.get('data_end') or '')[:10] else None
-        trend.add(lg, X['positions'], items, X['data_end']); v = trend.view(lg, X['data_end'], lag=1, public=True)
-        X['trend_log'] = lg; X['trend'] = dict(coastguard=v) if v else None
-        json.dump(X, open(fn, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); done.append(f"trend {len(lg['days'])} days")
-    except Exception as e:
-        print('trend skipped:', e)
-        try:                                                 # keep the daily log, so one failure does not lose the history
-            X = json.load(open(os.path.join(live, 'latest.json'), encoding='utf-8'))
-            if old_log and not X.get('trend_log'):
-                X['trend_log'] = old_log; json.dump(X, open(os.path.join(live, 'latest.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-        except (OSError, ValueError): pass
+        X = json.load(open(fn, encoding='utf-8'))
+        tr, tl = X.get('trend') or old_trend[0], X.get('trend_log') or old_trend[1]
+        def save():                                           # whole file or nothing
+            with open(fn + '.tmp', 'w', encoding='utf-8') as f: json.dump(X, f, ensure_ascii=False, separators=(',', ':'))
+            os.replace(fn + '.tmp', fn)
+        end = X.get('data_end') or ''
+        if end and end[11:13] < '23': end = (dt.date.fromisoformat(end[:10]) - dt.timedelta(1)).isoformat()      # last complete day
+        if tr: X['trend'], X['trend_log'] = tr, tl; save()     # keep the previous trend first: the update below can fail or be stopped
+        if X.get('positions') and end and not (tr and (tr.get('coastguard') or {}).get('end') == end[:10]):
+            try:
+                import trend_events
+                v, tl = trend_events.update(repo, end[:10], tl); tr = dict(coastguard=v); done.append('trend to ' + v['end'])
+            except Exception as e: print('trend not updated, previous one kept:', str(e)[:200])
+        if tr:
+            X['trend'], X['trend_log'] = tr, tl; save()
+    except (OSError, ValueError) as e: print('trend skipped:', e)
     print('; '.join(done) or 'nothing to publish')
 
 if __name__ == '__main__':
