@@ -133,9 +133,9 @@ def refs(hist, end):
     return R
 
 
-def update(repo, end, old=None):
-    """Trend for latest.json, the 7-day values of days after the history file, and the confirmed departures (departures.py)."""
-    import departures
+def update(repo, end, old=None, found=None):
+    """Trend for latest.json, the 7-day values of days after the history file, the confirmed departures (departures.py) and 重點發現 (findings.py)."""
+    import departures, findings
     J = lambda *p: json.load(open(os.path.join(repo, *p), encoding='utf-8'))
     base = J('job', 'baseline.json'); hist = J('data', 'trend_base.json')['values']; add = dict(old or {}); e = D(end)
     last = max(hist); miss = [k for k in ((e - dt.timedelta(i)).isoformat() for i in range(max(0, (e - D(last)).days))) if k not in add]
@@ -157,7 +157,9 @@ def update(repo, end, old=None):
         idle = {h: (e - max(D(x[2][:10]) for x in L if x[0] == 'loiter')).days for h, L in B.items() if any(x[0] == 'loiter' for x in L)}
         v['detail'] = trend_detail.detail(v['compare'], now, ref, base['ships'], H, end, SF['seen'], idle)
     except Exception as x: print('trend detail skipped:', str(x)[:200])
-    return v, add, departures.rows(B, end)
+    try: found = findings.build(B, end, J('data', 'findings_base.json'), base['ships'], v, found)
+    except Exception as x: print('findings not updated, previous ones kept:', str(x)[:200])
+    return v, add, departures.rows(B, end), found
 
 
 if __name__ == '__main__':
