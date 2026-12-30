@@ -2,7 +2,7 @@
 
 來源只有公開的停靠與滯留事件（約延遲 3 天），「現在」＝資料截止前 48 小時內：
   formation  海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組
-  departure  同一母港 3 小時內 3 艘以上出港（取自當天告警）
+  departure  同一母港 3 小時內 3 艘以上出港，近 72 小時內且已確認離港（取自 departures.py 核對過的當天告警）
   research   海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內；取自當天告警）
 過去的紀錄在 data/companions.json（每艘船）與 data/companions_events.json（逐筆），以舷號或 MMSI 對照。"""
 import datetime as dt, json, math, os, re, sys, types
@@ -11,10 +11,10 @@ try: import requests                                    # daily.py 匯入時需�
 except ImportError: sys.modules['requests'] = types.ModuleType('requests')
 import daily
 
-NOW_H, KM, GAP_S = 48, 30, 3 * 3600
+NOW_H, DEP_H, KM, GAP_S = 48, 72, 30, 3 * 3600
 TYPES = dict(formation='編隊', departure='群體出港', research='科研船同行')
-RULES = dict(now='資料截止前 48 小時內；公開 AIS 本身約延遲 3 天，不是即時', formation='海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組',
-             departure='同一母港 3 小時內 3 艘以上出港；前後相連的合併，整組可能略超過 3 小時', research='海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內）',
+RULES = dict(now='資料截止前 48 小時內；公開 AIS 本身約延遲 3 天，不是即時。群體出港為 72 小時內', formation='海警船在 30 公里內同時滯留（時間相隔 3 小時內），相連的算同一組',
+             departure='同一母港 3 小時內 3 艘以上出港；前後相連的合併，整組可能略超過 3 小時。離港後有後續活動紀錄才算出港', research='海警船與科研船在 30 公里內同時滯留（時間相隔 3 小時內）',
              level='編隊：釣魚台為 low；台灣周邊或 3 艘以上為 medium，其他 low；群體出港、科研船同行為 medium')
 
 def sec(s): return dt.datetime.fromisoformat(s[:16] + '+00:00').timestamp()
@@ -46,8 +46,12 @@ def together(latest, alerts, ships):
     def add(t, level, place, ms, near=None, start=None, last=None):
         groups.append(dict(group_id=t + ':' + ','.join(m['hull'] or m['mmsi'] or m['name'] for m in ms), type=t, type_text=TYPES[t], level=level, ships=len(ms), place=place, start=start, end=last, nearest_km=near, members=ms))
     def dep(h):
-        try: return iso(sec(P[h]['dep']))
+        r = [x[1] for x in (latest.get('departures') or {}).get('rows') or [] if x[0] == h]
+        try: return iso(sec(r[-1] if r else P[h]['dep']))
         except (KeyError, TypeError, ValueError): return None
+    def left(h, t0):                                                   # 這一組的出港時間，不用之後的航次
+        r = [x[1] for x in (latest.get('departures') or {}).get('rows') or [] if x[0] == h and x[1] >= t0]
+        return iso(sec(r[0])) if r else dep(h)
     # 編隊
     ev = []
     for h, p in sorted(P.items()):
@@ -77,12 +81,12 @@ def together(latest, alerts, ships):
     for x in items:
         if x.get('kind') != '群體出港': continue
         r = re.match(r'(\S+) UTC 起 3 小時內，(.+?) 有 \d+ 艘同時出港：(.+)$', x.get('text') or '')
-        if not r or sec(r[1]) < since: continue
-        hs = set(r[3].split('、')); hit = [g for g in G if g[0] == r[2] and g[1] & hs]
-        for g in hit: hs |= g[1]; G.remove(g)
-        G.append([r[2], hs])
-    for port, hs in sorted(G, key=lambda g: (-len(g[1]), g[0])):
-        ms = sorted((member(h, dep=dep(h)) for h in hs), key=lambda m: (m['departed_at'] or '', m['hull'])); ds = [m['departed_at'] for m in ms if m['departed_at']]
+        if not r or sec(r[1]) < end - DEP_H * 3600: continue
+        hs = set(r[3].split('、')); t0 = r[1]; hit = [g for g in G if g[0] == r[2] and g[1] & hs and abs(sec(g[2]) - sec(t0)) <= 6 * 3600]      # not a later sailing of the same ships
+        for g in hit: hs |= g[1]; t0 = min(t0, g[2]); G.remove(g)
+        G.append([r[2], hs, t0])
+    for port, hs, t0 in sorted(G, key=lambda g: (-len(g[1]), g[0], g[2])):
+        ms = sorted((member(h, dep=left(h, t0)) for h in hs), key=lambda m: (m['departed_at'] or '', m['hull'])); ds = [m['departed_at'] for m in ms if m['departed_at']]
         add('departure', 'medium', port, ms, None, min(ds, default=None), max(ds, default=None))
     # 科研船同行
     R = {}

@@ -73,7 +73,8 @@ def voyages(L, cut):
 def week(B, end, base):
     """The 7 days ending on `end` (UTC), using only events known at that moment."""
     cut = end + 'T23:59'; b = D(end); K = [(b - dt.timedelta(6 - i)).isoformat() for i in range(7)]; lo_ = (b - dt.timedelta(BACK)).isoformat()
-    dep = collections.defaultdict(list); sea = collections.Counter(); lng = collections.Counter(); ar = {}; n24 = set(); an = {}; homes = collections.defaultdict(list)
+    dep = collections.defaultdict(list); sea = collections.Counter(); lng = collections.Counter(); ar = {}; n24 = set(); an = {}; homes = collections.defaultdict(list); P = {}
+    me = lambda h: P.setdefault(h, [0, 0, 0, 0, collections.Counter()])      # per ship, for trend_detail.py
     put = lambda k, h: an.setdefault(k, set()).add(h)
     for h, L0 in B.items():
         L = [(k, s, min(e, cut), la, lo) for k, s, e, la, lo in L0 if s <= cut and e >= lo_]
@@ -81,7 +82,7 @@ def week(B, end, base):
         bs = base['ships'].get(h) or {}
         for k, s, e, la, lo in L:
             if k != 'loiter' or s[:10] < K[0]: continue
-            z = zone(la, lo); r = trend.region(la, lo, z)
+            z = zone(la, lo); r = trend.region(la, lo, z); me(h)[4][z] += 1
             if r: ar.setdefault(r, set()).add(h)
             if z == trend.Z24: n24.add(h)
             if (bs.get('nloi') or 0) >= 15 and z != '其他' and (bs.get('zshare') or {}).get(z, 0) < .03: put('少見海域', h)
@@ -91,24 +92,29 @@ def week(B, end, base):
                 if daily.km(la, lo, hc[0], hc[1]) > max(150, bs['p95'] * 1.15): put('異常遠航', h)
         for e, nx, V in voyages(L, cut):
             if e[:10] >= K[0]:
-                dep[e[:10]].append(h); homes[bs.get('home') or ''].append((F(e), h)); H = bs.get('dep_hours'); hh = (F(e) + dt.timedelta(hours=8)).hour
+                dep[e[:10]].append(h); me(h)[0] += 1; homes[bs.get('home') or ''].append((F(e), h)); H = bs.get('dep_hours'); hh = (F(e) + dt.timedelta(hours=8)).hour
                 if (bs.get('nvoy') or 0) >= 20 and H and not ({hh, (hh + 1) % 24, (hh - 1) % 24} & set(H)): put('出港時段異常', h)
             for k in K:
                 t = k + 'T23:59'
                 if k < e[:10] or (nx and nx < t): continue
                 last = max([min(x[2], t) for x in V if x[1] <= t] + [e])
                 if (F(t) - F(last)).total_seconds() > 7 * 86400: continue          # no signal for a week: not counted as at sea
-                sea[k] += 1; lng[k] += (D(k) - D(e[:10])).days >= 7
+                sea[k] += 1; me(h)[1] += 1
+                if (D(k) - D(e[:10])).days >= 7: lng[k] += 1; me(h)[2] += 1
     for home, L in homes.items():
         L.sort()
         for t0, _ in L:
             g = {h for t, h in L if 0 <= (t - t0).total_seconds() <= 3 * 3600}
             if home and len(g) >= 3:
                 for h in g: put('群體出港', h)
+    import trend_detail
+    for k, v in an.items():
+        for h in v: me(h)[3] |= trend_detail.BITS[k]
+    P = {h: v[:4] + [v[4].most_common(1)[0][0] if v[4] else ''] for h, v in P.items()}
     n = sum(map(len, dep.values())); con = {h for r, v in ar.items() if r in trend.CONCERN for h in v}
     return dict(start=K[0], end=end, days=7, departures=n, departures_per_day=trend._n(n / 7), at_sea=trend._n(sum(sea.values()) / 7), long_at_sea=trend._n(sum(lng.values()) / 7),
                 anomaly_ships=len(set().union(*an.values())) if an else 0, anomalies={k: sorted(v) for k, v in sorted(an.items())}, areas={r: sorted(ar[r]) for r in trend.CONCERN + (trend.SK,) if r in ar},
-                concern=sorted(con), near24=sorted(n24), partial=False, partial_items=[], note='')
+                concern=sorted(con), near24=sorted(n24), partial=False, partial_items=[], note='', _ships=P)
 
 
 def row(w): return [len(w[k]) if isinstance(w[k], list) else w[k] for k in KEYS]
@@ -128,22 +134,43 @@ def refs(hist, end):
 
 
 def update(repo, end, old=None):
-    """Trend for latest.json: {'coastguard': view}, and the 7-day values of days after the history file."""
+    """Trend for latest.json, the 7-day values of days after the history file, and the confirmed departures (departures.py)."""
+    import departures
     J = lambda *p: json.load(open(os.path.join(repo, *p), encoding='utf-8'))
     base = J('job', 'baseline.json'); hist = J('data', 'trend_base.json')['values']; add = dict(old or {}); e = D(end)
     last = max(hist); miss = [k for k in ((e - dt.timedelta(i)).isoformat() for i in range(max(0, (e - D(last)).days))) if k not in add]
-    first = min([e - dt.timedelta(7 * NW)] + [D(k) for k in miss])
+    import trend_detail
+    SF = J('data', 'trend_ships.json'); WN = trend_detail.windows(end); need = [k for k in WN['quarter'] if k not in SF['days']]
+    first = min([e - dt.timedelta(7 * NW)] + [D(k) for k in miss + need])
     B = fetch(base, (first - dt.timedelta(BACK)).isoformat(), (e + dt.timedelta(2)).isoformat())
     if len(B) < 200: raise ValueError(f'only {len(B)} ships have events')
     W = [week(B, (e - dt.timedelta(7 * i)).isoformat(), base) for i in range(NW - 1, -1, -1)]
     for i in range((e - D(last)).days):                      # days not in the history file yet
         k = (e - dt.timedelta(i)).isoformat()
         if k not in add or i < 14: add[k] = row(week(B, k, base))
-    return trend.report(W, refs(dict(hist, **add), end)), add
+    now = W[-1]['_ships']
+    for w in W: w.pop('_ships')
+    H = dict(hist, **add); v = trend.report(W, refs(H, end))
+    try:                                                     # which ships account for the changes
+        un = lambda d: {h: x[:4] + [SF['zones'][x[4]] if x[4] >= 0 else ''] for h, x in SF['days'][d].items()}
+        ref = {k: [un(d) if d in SF['days'] else week(B, d, base)['_ships'] for d in L] for k, L in WN.items() if k == 'quarter' or all(d in SF['days'] for d in L)}
+        idle = {h: (e - max(D(x[2][:10]) for x in L if x[0] == 'loiter')).days for h, L in B.items() if any(x[0] == 'loiter' for x in L)}
+        v['detail'] = trend_detail.detail(v['compare'], now, ref, base['ships'], H, end, SF['seen'], idle)
+    except Exception as x: print('trend detail skipped:', str(x)[:200])
+    return v, add, departures.rows(B, end)
 
 
 if __name__ == '__main__':
     ev, a, b, out = sys.argv[1:5]; here = os.path.dirname(os.path.abspath(__file__)); base = json.load(open(os.path.join(here, 'baseline.json'), encoding='utf-8'))
-    B = group(json.load(open(ev)).values()); V = {}; d = D(a)
-    while d <= D(b): V[d.isoformat()] = row(week(B, d.isoformat(), base)); d += dt.timedelta(1)
-    json.dump(dict(note='7-day values ending on each day (UTC)', keys=KEYS, values=V), open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(len(V), 'days')
+    B = group(json.load(open(ev)).values()); V = {}; d = D(a); Z = []; P = {}; dump = lambda o, f: json.dump(o, open(f, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    while d <= D(b):
+        k = d.isoformat(); w = week(B, k, base); V[k] = row(w); P[k] = {}
+        for h, x in w['_ships'].items():
+            if x[4] and x[4] not in Z: Z.append(x[4])
+            P[k][h] = x[:4] + [Z.index(x[4]) if x[4] else -1]
+        d += dt.timedelta(1)
+    def months(s, e):
+        y, m = int(s[:4]), int(s[5:7])
+        while f'{y}-{m:02d}' <= e[:7]: yield f'{y}-{m:02d}'; y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    seen = {h: sorted({m for x in L for m in months(x[1], x[2])}) for h, L in B.items()}
+    dump(dict(note='7-day values ending on each day (UTC)', keys=KEYS, values=V), out); dump(dict(note='per-ship 7-day values, see job/trend_detail.py', zones=Z, seen=seen, days=P), os.path.join(os.path.dirname(out), 'trend_ships.json')); print(len(V), 'days')
